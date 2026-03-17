@@ -55,30 +55,11 @@ let package = Package(
             name: "RxCocoaCoordinator",
             targets: ["RxCocoaCoordinator"]
         ),
-        .library(
-            name: "OpenUXKitCoordinator",
-            targets: ["OpenUXKitCoordinator"]
-        ),
-        .library(
-            name: "UXKitCoordinator",
-            targets: ["UXKitCoordinator"]
-        ),
     ],
     dependencies: [
         .package(
             url: "https://github.com/ReactiveX/RxSwift",
             from: "6.0.0"
-        ),
-        .package(
-            local: .package(
-                path: "\(MxIrisStudioWorkspace.relativePersonalDirectory)/Library/macOS/OpenUXKit",
-                isRelative: true,
-                isEnabled: true
-            ),
-            remote: .package(
-                url: "https://github.com/OpenUXKit/OpenUXKit",
-                branch: "main"
-            ),
         ),
     ],
     targets: [
@@ -90,20 +71,6 @@ let package = Package(
                 "CocoaCoordinator",
                 .product(name: "RxSwift", package: "RxSwift"),
                 .product(name: "RxCocoa", package: "RxSwift"),
-            ]
-        ),
-        .target(
-            name: "OpenUXKitCoordinator",
-            dependencies: [
-                "CocoaCoordinator",
-                .product(name: "OpenUXKit", package: "OpenUXKit"),
-            ]
-        ),
-        .target(
-            name: "UXKitCoordinator",
-            dependencies: [
-                "CocoaCoordinator",
-                .product(name: "UXKit", package: "OpenUXKit"),
             ]
         ),
     ]
