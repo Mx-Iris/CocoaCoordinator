@@ -18,12 +18,12 @@
 /// e.g. when you are presenting, pushing, or otherwise displaying it.
 ///
 
-#if os(macOS)
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
 
 import AppKit
 
 @MainActor
-open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, Presentable {
+open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, ViewPresentable {
     // MARK: Stored properties
 
     /// A type-erased Router object of the parent router.
@@ -31,13 +31,11 @@ open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, Pr
 
     private let _map: ((Route) -> ParentRoute)?
 
-    // MARK: Computed properties
-
     ///
     /// The viewController used in transitions, e.g. when pushing, presenting
     /// or otherwise displaying the RedirectionRouter.
     ///
-    public private(set) var viewController: NSViewController?
+    public let viewController: NSViewController
 
     // MARK: Initialization
 

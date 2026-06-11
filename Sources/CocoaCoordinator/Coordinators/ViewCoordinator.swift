@@ -1,6 +1,6 @@
 import AppKit
 
-open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coordinator<Route, Transition>, Presentable where Transition.ViewController: NSViewController {
+open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coordinator<Route, Transition>, ViewPresentable where Transition.ViewController: NSViewController {
     public var rootViewController: Transition.ViewController
 
     public init(rootViewController: Transition.ViewController, initialRoute: Route?) {
@@ -13,24 +13,35 @@ open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coo
         super.init(initialTranstion: initialTranstion)
     }
 
-    public var viewController: NSViewController? {
+    /// ViewPresentable conformance. Returns the type-erased rootViewController.
+    public var viewController: NSViewController {
         return rootViewController
     }
 
     open override func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {
         setupNextResponder()
-        transition.presentables.compactMap { $0 as? (any Coordinating) }.forEach(addChild(_:))
+        addChildren(of: transition)
         transition.perform(on: nil, in: rootViewController, with: options) { [weak self] in
             self?.removeChildrenIfNeeded()
             completion?()
         }
     }
 
+    ///
+    /// Inserts the coordinator between the rootViewController and its next responder.
+    ///
+    /// AppKit rewrites a view controller's `nextResponder` when its view moves between
+    /// windows, which can drop the coordinator from the chain until the next transition
+    /// re-inserts it. The method is idempotent; call it manually (e.g. from
+    /// `viewDidAppear`) if the application is sensitive to that gap.
+    ///
     open func setupNextResponder() {
         let originalNextResponder = rootViewController.nextResponder
-        if originalNextResponder != self {
+        if originalNextResponder !== self {
             nextResponder = originalNextResponder
         }
-        rootViewController.nextResponder = self
+        if rootViewController.nextResponder !== self {
+            rootViewController.nextResponder = self
+        }
     }
 }

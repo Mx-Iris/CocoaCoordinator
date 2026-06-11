@@ -56,3 +56,23 @@ final class TestPresentationAnimator: NSObject, NSViewControllerPresentationAnim
     func animatePresentation(of viewController: NSViewController, from fromViewController: NSViewController) {}
     func animateDismissal(of viewController: NSViewController, from fromViewController: NSViewController) {}
 }
+
+@MainActor
+final class TestSceneCoordinator: SceneCoordinator<TestRoute, BasicSceneTransition> {
+    init() {
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        super.init(windowController: NSWindowController(window: window), initialRoute: nil)
+    }
+
+    override func prepareTransition(for route: TestRoute) -> BasicSceneTransition {
+        .none()
+    }
+}
+
+@MainActor
+final class TestAppCoordinator: AppCoordinator<TestRoute> {
+    override func prepareTransition(for route: TestRoute) -> AppTransition {
+        .none()
+    }
+}

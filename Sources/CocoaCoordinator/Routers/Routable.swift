@@ -1,8 +1,7 @@
-import Foundation
-
 ///
 /// This is the protocol your `route` types need to conform to.
 ///
-
-@MainActor
-public protocol Routable {}
+/// Routes should be plain values (typically enums); `Sendable` makes that contract
+/// explicit so routes can cross concurrency domains, e.g. reactive trigger bindings.
+///
+public protocol Routable: Sendable {}

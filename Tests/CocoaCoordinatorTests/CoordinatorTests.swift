@@ -161,13 +161,72 @@ final class CoordinatorTests: XCTestCase {
         let parentWindowController = NSWindowController(window: parentWindow)
 
         var completed = false
-        BasicSceneTransition.beginSheet(TestViewController()).perform(on: parentWindowController, in: nil, with: .default) {
+        var endResponse: NSApplication.ModalResponse?
+        BasicSceneTransition.beginSheet(TestViewController(), onEnd: { endResponse = $0 }).perform(on: parentWindowController, in: nil, with: .default) {
             completed = true
         }
 
         XCTAssertTrue(completed)
-        if let attachedSheet = parentWindow.attachedSheet {
-            parentWindow.endSheet(attachedSheet)
+        XCTAssertNil(endResponse)
+
+        var endCompleted = false
+        BasicSceneTransition.endSheet(response: .cancel).perform(on: parentWindowController, in: nil, with: .default) {
+            endCompleted = true
         }
+        XCTAssertTrue(endCompleted)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(endResponse, .cancel)
+    }
+
+    // MARK: Window as first-class citizen
+
+    func testSceneCoordinatorIsAutoAddedAndPrunedByWindowState() {
+        let parentCoordinator = TestViewCoordinator()
+        let sceneCoordinator = TestSceneCoordinator()
+
+        var pendingCompletion: PresentationHandler?
+        let transition = BasicViewTransition(presentables: [sceneCoordinator]) { _, _, _, completion in
+            pendingCompletion = completion
+        }
+        parentCoordinator.performTransition(transition)
+
+        // Auto-added: SceneCoordinator participates in presentables via WindowPresentable.
+        XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
+
+        // The window was never shown, so the completion-time pruning removes the child.
+        pendingCompletion?()
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
+    }
+
+    func testSceneCoordinatorWithVisibleWindowIsNotPruned() throws {
+        let parentCoordinator = TestViewCoordinator()
+        let sceneCoordinator = TestSceneCoordinator()
+        parentCoordinator.addChild(sceneCoordinator)
+
+        guard let window = sceneCoordinator.windowController.window else {
+            return XCTFail("Test scene coordinator should have a loaded window.")
+        }
+        window.orderFrontRegardless()
+        defer { window.close() }
+        guard window.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        parentCoordinator.performTransition(.none())
+        XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
+
+        window.close()
+        parentCoordinator.performTransition(.none())
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
+    }
+
+    func testAppCoordinatorInsertsIntoApplicationResponderChain() {
+        let originalNextResponder = NSApplication.shared.nextResponder
+        defer { NSApplication.shared.nextResponder = originalNextResponder }
+
+        let appCoordinator = TestAppCoordinator(initialRoute: nil)
+        appCoordinator.trigger(.initial)
+
+        XCTAssertTrue(NSApplication.shared.nextResponder === appCoordinator)
     }
 }

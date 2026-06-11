@@ -13,13 +13,13 @@ public struct Transition<WindowController, ViewController>: TransitionProtocol {
 
     private let _perform: PerformClosure
 
-    private let _presentables: [Presentable]
+    private let _presentables: [any Presentable]
 
-    public var presentables: [Presentable] {
+    public var presentables: [any Presentable] {
         return _presentables
     }
 
-    public init(presentables: [Presentable], perform: @escaping PerformClosure) {
+    public init(presentables: [any Presentable], perform: @escaping PerformClosure) {
         self._presentables = presentables
         self._perform = perform
     }

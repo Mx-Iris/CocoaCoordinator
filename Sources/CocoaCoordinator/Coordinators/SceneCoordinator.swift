@@ -1,35 +1,45 @@
 import AppKit
 
-open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Coordinator<Route, Transition> where Transition.WindowController: NSWindowController, Transition.ViewController: NSViewController {
-    public let windowController: Transition.WindowController
+open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Coordinator<Route, Transition>, WindowPresentable where Transition.WindowController: NSWindowController, Transition.ViewController: NSViewController {
+    /// The typed root window controller managed by this coordinator.
+    public let rootWindowController: Transition.WindowController
+
+    /// WindowPresentable conformance. Returns the type-erased rootWindowController.
+    public var windowController: NSWindowController {
+        return rootWindowController
+    }
 
     public init(windowController: Transition.WindowController, initialRoute: Route?) {
-        self.windowController = windowController
+        self.rootWindowController = windowController
         super.init(initialRoute: initialRoute)
     }
 
     public init(windowController: Transition.WindowController, initialTranstion: Transition?) {
-        self.windowController = windowController
+        self.rootWindowController = windowController
         super.init(initialTranstion: initialTranstion)
     }
 
     open override func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {
         setupNextResponder()
-        transition.presentables.compactMap { $0 as? (any Coordinating) }.forEach(addChild(_:))
-        transition.perform(on: windowController, in: windowController.contentViewController as? Transition.ViewController, with: options) { [weak self] in
+        addChildren(of: transition)
+        transition.perform(on: rootWindowController, in: rootWindowController.contentViewController as? Transition.ViewController, with: options) { [weak self] in
             self?.removeChildrenIfNeeded()
             completion?()
         }
     }
-    
+
+    ///
+    /// Inserts the coordinator between the rootWindowController and its next responder.
+    ///
+    /// The method is idempotent; it is re-applied before every transition.
+    ///
     open func setupNextResponder() {
-        let originalNextResponder = windowController.nextResponder
-        
-        if originalNextResponder != self {
+        let originalNextResponder = rootWindowController.nextResponder
+        if originalNextResponder !== self {
             nextResponder = originalNextResponder
         }
-        if windowController.nextResponder != self {
-            windowController.nextResponder = self
+        if rootWindowController.nextResponder !== self {
+            rootWindowController.nextResponder = self
         }
     }
 }

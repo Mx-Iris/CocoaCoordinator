@@ -68,6 +68,11 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
         children.removeAll { $0.canBeRemovedAsChild() }
     }
 
+    /// Adds every coordinator contained in the transition's presentables as a child.
+    func addChildren(of transition: Transition) {
+        transition.presentables.compactMap { $0 as? (any Coordinating) }.forEach(addChild(_:))
+    }
+
     open func contextTrigger(_ route: Route, with options: TransitionOptions = .default, completion: ContextPresentationHandler? = nil) {
         let transition = prepareTransition(for: route)
         performTransition(transition, with: options) { [weak self] in
@@ -90,5 +95,17 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
 
     open func completeTransition(for route: Route) {
         didCompleteTransition(route)
+    }
+}
+
+extension Coordinating {
+    func canBeRemovedAsChild() -> Bool {
+        if let viewPresentable = self as? any ViewPresentable {
+            return viewPresentable.canBeRemovedAsChild()
+        } else if let windowPresentable = self as? any WindowPresentable {
+            return windowPresentable.canBeRemovedAsChild()
+        } else {
+            return false
+        }
     }
 }
