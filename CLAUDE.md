@@ -17,69 +17,74 @@ swift build --target CocoaCoordinator 2>&1 | xcsift
 
 ## Package Structure
 
-Four library targets with layered dependencies:
-
 | Target | Depends On | Purpose |
 |---|---|---|
 | `CocoaCoordinator` | AppKit | Core framework |
 | `RxCocoaCoordinator` | CocoaCoordinator + RxSwift/RxCocoa | Reactive extensions |
-| `OpenUXKitCoordinator` | CocoaCoordinator + OpenUXKit | UIKit-style push/pop navigation |
-| `UXKitCoordinator` | CocoaCoordinator + UXKit (private) | Empty target; re-exports UXKit product |
+| `CocoaCoordinatorTests` | CocoaCoordinator | Unit tests (headless; never order windows in unless guarded by XCTSkip) |
 
-`Package.swift` has a local-first dependency resolution pattern: when the package is used in a workspace (not cloned into `.build/checkouts`), it prefers local sibling packages over remote ones. OpenUXKit resolves to `../../../../Personal/Library/macOS/OpenUXKit` when available.
+`OpenUXKitCoordinator`/`UXKitCoordinator` were extracted into a separate package.
 
 ## Architecture: Abstraction Hierarchy
 
 The framework implements the Coordinator pattern for macOS (AppKit). Abstractions from low-level to high-level:
 
-**`Routable`** — Marker protocol. User-defined route enums conform to this (no methods required).
+**`Routable`** — Marker protocol (`Sendable`). User-defined route enums conform to this; routes are plain values.
 
-**`Transition<WindowController, ViewController>`** — Generic value type that wraps navigation behavior in a closure. Three type aliases simplify usage:
-- `ViewTransition<VC>` / `BasicViewTransition` — operates only on a `NSViewController`
-- `SceneTransition<WC, VC>` / `BasicSceneTransition` — operates on both `NSWindowController` + `NSViewController`
-- `AppTransition` — no VC/WC context (side effects only)
+**`Presentable`** — Base lifecycle marker protocol. Only carries `presented(from:)`. Two refinements split the view and window worlds:
+- **`ViewPresentable`** — non-optional `viewController: NSViewController` + `setRoot(for:)`. Adopted by `NSViewController`, `ViewCoordinator`, `RedirectionRouter`.
+- **`WindowPresentable`** — non-optional `windowController: NSWindowController`. Adopted by `NSWindowController`, `SceneCoordinator`.
+- `NSWindow` keeps a marker-only conformance (used as the `presented(from:)` context in `setRoot(for:)`).
 
-**`TransitionProtocol`** — What a Transition must implement (`perform`, `multiple`). `multiple(_:)` chains transitions sequentially.
+**`Transition<WindowController, ViewController>`** — Generic value type wrapping navigation behavior in a closure. Type aliases: `ViewTransition<VC>` / `BasicViewTransition`, `SceneTransition<WC, VC>` / `BasicSceneTransition`, `AppTransition` (= `Transition<Void, Void>`).
 
-**`TransitionPerformer`** — Single method `performTransition(_:with:completion:)`. Implemented by `Coordinator`.
+**`TransitionProtocol`** — What a Transition must implement (`perform`, `multiple`).
 
-**`Router<Route>`** — External interface for triggering navigation. Callers hold `any Router<MyRoute>` (not a concrete coordinator). Convenience overloads all funnel into `contextTrigger`.
+**`TransitionPerformer`** — Single method `performTransition(_:with:completion:)`.
+
+**`Router<Route>`** — External interface for triggering navigation. Callers hold `any Router<MyRoute>`.
 
 **`Coordinating`** — Combines `Router` + `TransitionPerformer` + parent/children tree management. `prepareTransition(for:)` is the single abstract method subclasses must implement.
 
-**`Coordinator<Route, Transition>`** — Base class inheriting `NSResponder`. Participates in AppKit responder chain. `didCompleteTransition` is `package`-level, injected by `RxCocoaCoordinator`.
+**`Coordinator<Route, Transition>`** — Base class inheriting `NSResponder`; conforms to `NSUserInterfaceValidations` (default: enables any UI item whose action the coordinator responds to; override `validateUserInterfaceItem(_:)` to gate on route state).
 
-**`ViewCoordinator<Route, Transition>`** — Holds a `rootViewController`. Conforms to `Presentable` so it can be embedded. On `performTransition`, inserts itself into the VC's `nextResponder` chain and auto-adds child coordinators from the transition's `presentables`.
+**`ViewCoordinator<Route, Transition>`** — Holds a typed `rootViewController`; conforms to `ViewPresentable`.
 
-**`SceneCoordinator<Route, Transition>`** — Holds an `NSWindowController`. On `performTransition`, passes both the window controller and its `contentViewController` to the transition.
+**`SceneCoordinator<Route, Transition>`** — Holds a typed `rootWindowController` (the `windowController` protocol witness is type-erased to `NSWindowController`); conforms to `WindowPresentable`, so window coordinators participate in transitions and child management like any presentable.
 
-**`RedirectionRouter<ParentRoute, Route>`** — Translates child-module routes to parent routes. Useful for modular route decomposition without coupling parent to child route enums.
+**`AppCoordinator<Route>`** — Application-level coordinator over `AppTransition`; manages multiple SceneCoordinators (multi-window apps) and inserts itself behind `NSApplication` in the responder chain.
 
-## Key Patterns
+**`RedirectionRouter<ParentRoute, Route>`** — Translates child-module routes to parent routes.
+
+## Key Invariants (do not break)
+
+- **Completion discipline**: every `Transition` perform closure must call its completion exactly once on every path (including all guard/early-return paths). `CompletionGuard` wraps every `perform` call and reports violations (assert in DEBUG, `Logger.fault` in release); `.multiple` chains stall on a dropped completion.
+- **Child lifecycle**: presentable coordinators are added as children before `perform`; `removeChildrenIfNeeded()` runs in the perform completion, before the user completion. Pruning rules: view side checks `presentingViewController/presentedViewControllers/parent/viewIfLoaded?.window` (never force-loads views); window side checks `isVisible || isMiniaturized || sheetParent != nil` on `windowIfLoaded` (never force-loads windows). A window hidden for reuse counts as removable — its owner must retain the coordinator.
+- **`removeChild` compares identity (`===`)**; `identifier` is a debugging label only.
+- **Sheet timing**: AppKit sheet presentation is synchronous; `NSWindow.beginSheet`'s handler fires on sheet *dismissal* and is exposed via the `onEnd:` parameter, never used to gate the transition completion.
+- **Initial route** executes synchronously in `init(initialRoute:)`; `completeTransition` fires inside the transition completion. Transitions that need a visible window (sheets, popovers) should be triggered after `showWindow`.
+- **Responder chain**: `setupNextResponder()` is idempotent and re-applied before every transition. AppKit may rewrite a VC's `nextResponder` when views move between windows; apps sensitive to the gap can call `setupNextResponder()` from `viewDidAppear`/`windowDidBecomeKey`.
+
+## Transition Factory Map
+
+Organized per host type:
+- `Transition+Init.swift` — context resolver (`resolveViewController`), `present`/`presentOnRoot`/`dismiss`/`dismissToRoot`, unconstrained `show(WindowPresentable)`/`none`/`multiple`/`route`/`trigger`/`perform`
+- `Transition+SplitView.swift` — `set` (2/3/4-column), `toggleSidebar`, `toggleInspector` (macOS 14+), `collapse`/`expand(itemAt:)`, `insert(_:kind:at:)`, `removeItem(at:)`
+- `Transition+TabView.swift` — `select`, `set`, `add`/`insert`/`remove`
+- `Transition+Window.swift` — `show`, `close`, `makeKeyAndOrderFront`, `orderFront`, `orderOut`, `center`, `cascade(from:)`, `addTabbedWindow`, `beginSheet`/`endSheet`/`endSheetOnTop`
+- `Transition+Embed.swift` — `embed(_:in:replacing:)` / `removeEmbedded` (uses the `Container` protocol; container's VC requirement is `containedViewController`)
+
+`TransitionOptions.animated` is honored only where AppKit allows control (split item collapse/expand, sidebar/inspector toggles, the `.transition` presentation mode). Sheet/popover/modal presentation animations cannot be disabled and ignore the flag.
 
 **Adding a new route flow:**
 1. Define a `Routable` enum for your routes
-2. Subclass `ViewCoordinator` (embedded VC flow) or `SceneCoordinator` (window flow)
+2. Subclass `ViewCoordinator` (embedded VC flow), `SceneCoordinator` (window flow), or `AppCoordinator` (multi-window app root)
 3. Override `prepareTransition(for:) -> Transition` — return a `Transition` static factory method
-4. Override `performTransition` if you need custom context beyond the default
-
-**Transition factory methods** (on `Transition` extensions):
-- `.present(_:mode:)` / `.dismiss()` — modal presentation modes (sheet, popover, animator, transition)
-- `.set(_:)` on `NSSplitViewController` — set split pane children (2-, 3-, or 4-column layouts)
-- `.select(index:)` / `.set(_:)` on `NSTabViewController`
-- `.show()` / `.close()` / `.beginSheet(_:)` on `NSWindowController`
-- `.none()`, `.multiple(_:)`, `.route(_:on:)`, `.trigger(_:on:)`
 
 **Rx bindings** (`RxCocoaCoordinator`):
 - `router.rx.trigger()` → `AnyObserver<Route>` — bind Observable<Route> directly to routing
 - `coordinator.rx.didCompleteTransition()` → `Observable<Route>` — observe route completions
 
-**Responder chain integration:** Both `ViewCoordinator` and `SceneCoordinator` call `setupNextResponder()` before each transition, inserting themselves between the root VC/WC and the next responder. This allows coordinators to handle `@IBAction` methods.
+## Documentation
 
-**Child lifecycle:** `removeChildrenIfNeeded()` is called automatically after each transition. It uses `canBeRemovedAsChild()` (checks whether the coordinator's `rootViewController` is still in the view hierarchy) to prune stale child coordinators.
-
-## Utility Singletons
-
-- `ModalWindowManager` — tracks `NSApplication.ModalSession` per window; auto-cleans on `windowWillClose`
-- `GlobalPopover` — maintains a single global `NSPopover`; nils `contentViewController` on close
-- `SheetWindowManager` — tracks `fromWindow → sheetWindow` pairs for `endSheet`
+- `docs/architecture-review-2026-06-11.md` — the architecture review and refactor plan this codebase shape derives from (dead-code audit, correctness fixes, AppKit-first redesign).

@@ -157,3 +157,24 @@ README.md 同步更新（英文，面向公众）。
 | ⑥ 文档同步 | CLAUDE.md、README.md | 无 |
 
 每阶段独立提交，①+② 可合并为一次 PR。
+
+---
+
+## 七、实施结果（2026-06-11 完成）
+
+全部六个阶段已落地，每阶段一个独立提交，17 条单元测试全部通过、构建零警告：
+
+- [x] **① 正确性修复 + 测试基建**（commit `a4ca69c`）——新增 `CompletionGuard`（completion 恰好一次的结构性保证，DEBUG assert / release `Logger.fault`，handler 可注入测试）；剪枝接回三处 `performTransition` completion；`removeChild` 改 `===`；`init(initialRoute:)` 时序修正；`beginSheet` 同步 completion；`dismiss(toRoot:)` 深度优先真实现；testTarget 重建（原 Tests 目录是孤儿且 import 旧模块名）。
+- [x] **② 死代码清理**（commit `9aaa2b6`）——三个 Manager 文件 + `beginModal`/`endModal`/`popover` 工厂、deep-linking 链路、`registerParent`/`childTransitionCompleted`/`asPresentable`、空扩展全部删除。
+- [x] **③ 协议三层拆分**（commit `7e6dfdb`）——`Presentable`（marker）/`ViewPresentable`/`WindowPresentable`；`SceneCoordinator` 存储属性改名 `rootWindowController` 并 conform `WindowPresentable`（可进 presentables、可被自动收编/剪枝）；window 版剪枝判定（`isVisible || isMiniaturized || sheetParent`，绝不强制 loadWindow）；新增 `AppCoordinator`（挂 `NSApp.nextResponder` 之后）；`beginSheet` 统一 + `onEnd:` ModalResponse 钩子 + 对称 `endSheet`；`Container` requirement 改名 `containedViewController` 消解与 `ViewPresentable` 的重声明冲突；`Routable: Sendable`、`TransitionContext` 补 `@MainActor`；RxCocoaCoordinator 零改动（验证成立）。
+- [x] **④ AppKit 增强**（commit `c3109bd`）——`embed`/`removeEmbedded`；split 细粒度（toggle/collapse/expand/insert/remove，collapse 动画路径走 animator + 动画组结束触发 completion）；tab 细粒度；窗口侧（makeKeyAndOrderFront/orderFront/orderOut/center/cascade/addTabbedWindow）；`TransitionOptions.performWithAnimation`；`.transition` mode 消费 animated；`Coordinator` conform `NSUserInterfaceValidations`（泛型 NSResponder 子类 conformance 验证可用，含 responds(to:) 运行时测试）；工厂按宿主类型拆分为 `Transition+{SplitView,TabView,Window,Embed}.swift`。
+- [x] **⑤ API 改名**（commit `9859d07`）——`identifier`/`initialTransition:`/`removeAllChildren`，旧名全部保留 `@available(*, deprecated, renamed:)` 转发一个版本周期。
+- [x] **⑥ 文档同步**——CLAUDE.md 重写（新协议体系、关键不变量、工厂地图）、README 重写、本文档追加实施结果。
+
+**与原计划的偏差**（均为无害的顺序调整）：
+- `PerformClosure` 去 `@Sendable` 从⑤提前到①（`@Sendable` 禁止捕获可变局部变量，阻碍①的测试编写；本就是已批准的改动）。
+- `ViewCoordinator.setupNextResponder` 的对称化随③的文件重写一并完成（原计划在④）。
+
+**遗留说明**：
+- `testSceneCoordinatorWithVisibleWindowIsNotPruned` 依赖 window server（`orderFrontRegardless`），无窗口服务环境自动 `XCTSkip`。
+- `Transition.route(_:on:)` 内外层 coordinator 会各自收编同一批 presentables 的已知边界行为维持现状（剪枝在两边独立生效，不泄漏），已在设计中记录。
