@@ -178,3 +178,12 @@ README.md 同步更新（英文，面向公众）。
 **遗留说明**：
 - `testSceneCoordinatorWithVisibleWindowIsNotPruned` 依赖 window server（`orderFrontRegardless`），无窗口服务环境自动 `XCTSkip`。
 - `Transition.route(_:on:)` 内外层 coordinator 会各自收编同一批 presentables 的已知边界行为维持现状（剪枝在两边独立生效，不泄漏），已在设计中记录。
+
+## 八、修订：恢复全局 transition（2026-06-11，用户决策变更）
+
+第二节第 7 条与第三节第 5 条"删除 `beginModal`/`endModal`/`popover`"的决策被推翻：这些是**全局响应、不依赖任何 View/Window 上下文**的 transition，正适合用在 `AppCoordinator`/`AppTransition` 上，与上下文绑定的 `present(mode:)` 不是冗余关系。已恢复并修复原实现的问题（`Transition+Global.swift` + 重写的两个 Manager）：
+
+- **`ModalWindowManager`**：改为显式 LIFO session 栈（AppKit 要求 modal session 后进先出地结束，嵌套时旧字典实现会乱序）；窗口 `isReleasedWhenClosed = false` 并由 manager 强持有（修复 ARC 过释放风险）；`endModalSession()` 不再依赖 delegate 链路，直接弹栈结束 session 并关窗，`windowWillClose`（用户直接关窗）与显式 `endModal` 双路径均安全、可重入；标 `@MainActor`。session 为非阻塞设计（搭主事件循环运行），transition completion 立即触发。
+- **`GlobalPopover`**：修复 `behavior` 从未设置的问题（旧默认 `.applicationDefined` 点外部不会关闭，而 `close()` 又没有对应 transition——popover 一旦显示永远关不掉）；transition 暴露 `behavior` 参数默认 `.transient`；新增 `.closePopover()` transition；重复 show 先关旧 popover；标 `@MainActor`。
+- 两个工厂的 `presentables` 现在包含 presentable，模态/popover 展示的 coordinator 会被正常收编与剪枝。
+- 新增测试：modal session LIFO 栈、popover show/close（依赖 window server 的断言带 `XCTSkip` 降级）。

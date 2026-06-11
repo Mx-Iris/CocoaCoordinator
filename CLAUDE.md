@@ -73,6 +73,7 @@ Organized per host type:
 - `Transition+TabView.swift` — `select`, `set`, `add`/`insert`/`remove`
 - `Transition+Window.swift` — `show`, `close`, `makeKeyAndOrderFront`, `orderFront`, `orderOut`, `center`, `cascade(from:)`, `addTabbedWindow`, `beginSheet`/`endSheet`/`endSheetOnTop`
 - `Transition+Embed.swift` — `embed(_:in:replacing:)` / `removeEmbedded` (uses the `Container` protocol; container's VC requirement is `containedViewController`)
+- `Transition+Global.swift` — context-free transitions available on every `Transition` including `AppTransition`: `beginModal`/`endModal` (non-blocking app-global modal sessions backed by `ModalWindowManager`, LIFO session stack, ended by `.endModal()` or closing the window) and `popover(_:relativeTo:of:preferredEdge:behavior:)`/`closePopover` (single app-global popover backed by `GlobalPopover`, default behavior `.transient`)
 
 `TransitionOptions.animated` is honored only where AppKit allows control (split item collapse/expand, sidebar/inspector toggles, the `.transition` presentation mode). Sheet/popover/modal presentation animations cannot be disabled and ignore the flag.
 

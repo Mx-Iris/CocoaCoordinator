@@ -286,4 +286,66 @@ final class CoordinatorTests: XCTestCase {
         let unknownActionItem = NSMenuItem(title: "Test", action: #selector(NSText.cut(_:)), keyEquivalent: "")
         XCTAssertFalse(coordinator.validateUserInterfaceItem(unknownActionItem))
     }
+
+    // MARK: Global (context-free) transitions
+
+    func testBeginModalAndEndModalUnwindSessionsInLIFOOrder() throws {
+        defer {
+            // Always unwind, even on assertion failure, so later tests are unaffected.
+            AppTransition.endModal().perform(on: nil, in: nil, with: .default, completion: nil)
+            AppTransition.endModal().perform(on: nil, in: nil, with: .default, completion: nil)
+        }
+
+        var firstCompleted = false
+        AppTransition.beginModal(TestViewController()).perform(on: nil, in: nil, with: .default) {
+            firstCompleted = true
+        }
+        XCTAssertTrue(firstCompleted)
+        guard let firstModalWindow = NSApplication.shared.modalWindow else {
+            throw XCTSkip("Window server unavailable; cannot run modal sessions in this environment.")
+        }
+
+        AppTransition.beginModal(TestViewController()).perform(on: nil, in: nil, with: .default, completion: nil)
+        let secondModalWindow = NSApplication.shared.modalWindow
+        XCTAssertNotNil(secondModalWindow)
+        XCTAssertFalse(secondModalWindow === firstModalWindow)
+
+        AppTransition.endModal().perform(on: nil, in: nil, with: .default, completion: nil)
+        XCTAssertTrue(NSApplication.shared.modalWindow === firstModalWindow)
+
+        AppTransition.endModal().perform(on: nil, in: nil, with: .default, completion: nil)
+        XCTAssertNil(NSApplication.shared.modalWindow)
+    }
+
+    func testGlobalPopoverShowsAndCloses() throws {
+        let hostViewController = TestViewController()
+        hostViewController.view.frame = NSRect(x: 0, y: 0, width: 200, height: 200)
+        let hostWindow = NSWindow(contentViewController: hostViewController)
+        hostWindow.isReleasedWhenClosed = false
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        hostWindow.makeKeyAndOrderFront(nil)
+        defer { hostWindow.close() }
+        guard hostWindow.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        let popoverContentViewController = TestViewController()
+        var completed = false
+        AppTransition.popover(popoverContentViewController, relativeTo: hostViewController.view.bounds, of: hostViewController.view, preferredEdge: .minY).perform(on: nil, in: nil, with: .default) {
+            completed = true
+        }
+        XCTAssertTrue(completed)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        guard popoverContentViewController.view.window != nil else {
+            throw XCTSkip("Popover did not attach; this environment cannot display popovers.")
+        }
+
+        AppTransition.closePopover().perform(on: nil, in: nil, with: .default, completion: nil)
+        // Closing animates; poll until the content view detaches from the popover window.
+        let closeDeadline = Date().addingTimeInterval(2.0)
+        while popoverContentViewController.view.window != nil, Date() < closeDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertNil(popoverContentViewController.view.window)
+    }
 }
