@@ -190,35 +190,6 @@ extension Transition where WindowController: NSWindowController {
 }
 
 extension Transition {
-    public static func beginModal(_ presentable: Presentable) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
-            guard let viewController = presentable.viewController else {
-                completion?()
-                return
-            }
-            ModalWindowManager.shared.beginModalSession(for: viewController)
-            completion?()
-        }
-    }
-
-    public static func endModal() -> Self {
-        Self(presentables: []) { _, _, _, completion in
-            ModalWindowManager.shared.endModalSession()
-            completion?()
-        }
-    }
-
-    public static func popover(_ presentable: Presentable, relativeTo positioningRect: NSRect, of positioningView: NSView, preferredEdge: NSRectEdge) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
-            guard let viewController = presentable.viewController else {
-                completion?()
-                return
-            }
-            GlobalPopover.shared.show(viewController: viewController, relativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge)
-            completion?()
-        }
-    }
-
     public static func none() -> Self {
         Self(presentables: []) { _, _, _, completion in
             completion?()

@@ -26,10 +26,6 @@ open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coo
         }
     }
 
-    public func router<R>(for route: R) -> (any Router<R>)? where R: Routable {
-        self as? ViewCoordinator<R, Transition>
-    }
-
     open func setupNextResponder() {
         let originalNextResponder = rootViewController.nextResponder
         if originalNextResponder != self {

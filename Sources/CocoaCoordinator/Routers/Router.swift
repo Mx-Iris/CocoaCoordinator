@@ -57,5 +57,3 @@ extension Router {
         contextTrigger(route, with: options) { _ in completion?() }
     }
 }
-
-extension Router where Self: Presentable {}

@@ -75,10 +75,6 @@ open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, Pr
         parent.contextTrigger(mapToParentRoute(route), with: options, completion: completion)
     }
 
-    public func router<R: Routable>(for route: R) -> (any Router<R>)? {
-        self as? RedirectionRouter<ParentRoute, R>
-    }
-    
     ///
     /// Map RouteType to ParentRoute.
     ///

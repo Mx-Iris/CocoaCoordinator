@@ -13,17 +13,6 @@ public protocol Presentable {
     var viewController: NSViewController? { get }
 
     ///
-    /// This method can be used to retrieve whether the presentable can trigger a specific route
-    /// and potentially returns a router to trigger the route on.
-    ///
-    /// Deep linking makes use of this method to trigger the specified routes.
-    ///
-    /// - Parameter route:
-    ///     The route to determine a router for.
-    ///
-    func router<R: Routable>(for route: R) -> (any Router<R>)?
-
-    ///
     /// This method is called whenever a Presentable is shown to the user.
     /// It further provides information about the context a presentable is shown in.
     ///
@@ -33,22 +22,6 @@ public protocol Presentable {
     ///     `nil` is specified whenever a context cannot be easily determined.
     ///
     func presented(from presentable: (any Presentable)?)
-
-    ///
-    /// This method is used to register a parent coordinator to a child coordinator.
-    ///
-    /// - Note:
-    ///     This method is used internally and should never be called directly.
-    ///
-    func registerParent(_ presentable: any Presentable & AnyObject)
-
-    ///
-    /// This method gets called when the transition of a child coordinator is being reported to its parent.
-    ///
-    /// - Note:
-    ///     This method is used internally and should never be called directly.
-    ///
-    func childTransitionCompleted()
 
     ///
     /// Sets the presentable as the root of the window.
@@ -63,10 +36,6 @@ public protocol Presentable {
 }
 
 extension Presentable {
-    public func registerParent(_ presentable: any Presentable & AnyObject) {}
-
-    public func childTransitionCompleted() {}
-
     public func setRoot(for window: NSWindow) {
         let previousRoot = window.contentViewController
         window.contentViewController = viewController
@@ -80,27 +49,13 @@ extension Presentable {
         }
     }
 
-//    public func router<R: Routable>(for route: R) -> StrongRouter<R>? {
-//        return self as? StrongRouter<R>
-//    }
-
     public func presented(from presentable: Presentable?) {}
-    
-    public var asPresentable: any Presentable { self }
 }
 
-extension NSViewController: Presentable {
-    public func router<R>(for route: R) -> (any Router<R>)? where R: Routable {
-        nil
-    }
-}
+extension NSViewController: Presentable {}
 
 extension NSWindow: Presentable {
     public var viewController: NSViewController? { contentViewController }
-
-    public func router<R>(for route: R) -> (any Router<R>)? where R: Routable {
-        nil
-    }
 }
 
 /// The completion handler for transitions.
