@@ -14,9 +14,14 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
         super.init(initialRoute: initialRoute)
     }
 
-    public init(windowController: Transition.WindowController, initialTranstion: Transition?) {
+    public init(windowController: Transition.WindowController, initialTransition: Transition?) {
         self.rootWindowController = windowController
-        super.init(initialTranstion: initialTranstion)
+        super.init(initialTransition: initialTransition)
+    }
+
+    @available(*, deprecated, renamed: "init(windowController:initialTransition:)")
+    public convenience init(windowController: Transition.WindowController, initialTranstion: Transition?) {
+        self.init(windowController: windowController, initialTransition: initialTranstion)
     }
 
     open override func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {

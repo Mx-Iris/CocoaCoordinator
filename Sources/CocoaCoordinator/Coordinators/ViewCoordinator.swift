@@ -8,9 +8,14 @@ open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coo
         super.init(initialRoute: initialRoute)
     }
 
-    public init(rootViewController: Transition.ViewController, initialTranstion: Transition?) {
+    public init(rootViewController: Transition.ViewController, initialTransition: Transition?) {
         self.rootViewController = rootViewController
-        super.init(initialTranstion: initialTranstion)
+        super.init(initialTransition: initialTransition)
+    }
+
+    @available(*, deprecated, renamed: "init(rootViewController:initialTransition:)")
+    public convenience init(rootViewController: Transition.ViewController, initialTranstion: Transition?) {
+        self.init(rootViewController: rootViewController, initialTransition: initialTranstion)
     }
 
     /// ViewPresentable conformance. Returns the type-erased rootViewController.

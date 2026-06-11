@@ -8,7 +8,7 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
 
     package var didCompleteTransition: (Route) -> Void = { _ in }
 
-    public var identifer: String {
+    public var identifier: String {
         String(describing: Self.self)
     }
 
@@ -22,9 +22,14 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
         }
     }
 
-    public init(initialTranstion: Transition?) {
+    public init(initialTransition: Transition?) {
         super.init()
-        initialTranstion.map { performTransition($0) }
+        initialTransition.map { performTransition($0) }
+    }
+
+    @available(*, deprecated, renamed: "init(initialTransition:)")
+    public convenience init(initialTranstion: Transition?) {
+        self.init(initialTransition: initialTranstion)
     }
 
     @available(*, unavailable)
@@ -48,19 +53,19 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
     public func removeChild(_ coordinator: any Coordinating) {
         if let childIndex = children.firstIndex(where: { $0 === coordinator }) {
             let childCoordinator = children[childIndex]
-            childCoordinator.removeAllChild()
+            childCoordinator.removeAllChildren()
             children.remove(at: childIndex)
         } else {
             logger.warning("Couldn't remove coordinator: \(String(describing: coordinator)). It's not a child coordinator.")
         }
     }
 
-    public func removeAllChild<T>(with type: T.Type) {
+    public func removeAllChildren<T>(of type: T.Type) {
         children.removeAll(where: { $0 is T })
     }
 
-    public func removeAllChild() {
-        children.forEach { $0.removeAllChild() }
+    public func removeAllChildren() {
+        children.forEach { $0.removeAllChildren() }
         children.removeAll()
     }
 
