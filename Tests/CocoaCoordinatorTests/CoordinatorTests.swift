@@ -229,4 +229,61 @@ final class CoordinatorTests: XCTestCase {
 
         XCTAssertTrue(NSApplication.shared.nextResponder === appCoordinator)
     }
+
+    // MARK: AppKit enhancements
+
+    func testEmbedReplacesAndRemoveEmbeddedCleansUp() {
+        let containerViewController = TestViewController()
+        let firstEmbedded = TestViewController()
+        let secondEmbedded = TestViewController()
+
+        var firstCompleted = false
+        BasicViewTransition.embed(firstEmbedded, in: containerViewController).perform(on: nil, in: containerViewController, with: .default) {
+            firstCompleted = true
+        }
+        XCTAssertTrue(firstCompleted)
+        XCTAssertTrue(containerViewController.children.contains(firstEmbedded))
+        XCTAssertTrue(firstEmbedded.view.superview === containerViewController.view)
+
+        BasicViewTransition.embed(secondEmbedded, in: containerViewController).perform(on: nil, in: containerViewController, with: .default, completion: nil)
+        XCTAssertFalse(containerViewController.children.contains(firstEmbedded))
+        XCTAssertNil(firstEmbedded.view.superview)
+        XCTAssertTrue(containerViewController.children.contains(secondEmbedded))
+
+        BasicViewTransition.removeEmbedded(secondEmbedded).perform(on: nil, in: containerViewController, with: .default, completion: nil)
+        XCTAssertTrue(containerViewController.children.isEmpty)
+        XCTAssertNil(secondEmbedded.view.superview)
+    }
+
+    func testCollapseWithAnimatedFalseIsSynchronous() {
+        let splitViewController = NSSplitViewController()
+        splitViewController.splitViewItems = [
+            NSSplitViewItem(viewController: TestViewController()),
+            NSSplitViewItem(viewController: TestViewController()),
+        ]
+        _ = splitViewController.view
+
+        var completed = false
+        ViewTransition<NSSplitViewController>.collapse(itemAt: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false)) {
+            completed = true
+        }
+
+        XCTAssertTrue(completed)
+        XCTAssertTrue(splitViewController.splitViewItems[0].isCollapsed)
+
+        ViewTransition<NSSplitViewController>.expand(itemAt: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false), completion: nil)
+        XCTAssertFalse(splitViewController.splitViewItems[0].isCollapsed)
+    }
+
+    func testCoordinatorValidatesUserInterfaceItems() {
+        let coordinator = ValidationTestCoordinator(initialRoute: nil)
+
+        XCTAssertTrue(coordinator.responds(to: #selector(NSUserInterfaceValidations.validateUserInterfaceItem(_:))))
+
+        let knownActionItem = NSMenuItem(title: "Test", action: #selector(ValidationTestCoordinator.coordinatorTestAction(_:)), keyEquivalent: "")
+        XCTAssertTrue(coordinator.validateUserInterfaceItem(knownActionItem))
+
+        let unknownActionItem = NSMenuItem(title: "Test", action: #selector(NSText.cut(_:)), keyEquivalent: "")
+        XCTAssertFalse(coordinator.validateUserInterfaceItem(unknownActionItem))
+    }
 }

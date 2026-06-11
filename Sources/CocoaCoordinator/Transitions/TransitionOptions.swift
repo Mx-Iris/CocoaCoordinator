@@ -31,4 +31,27 @@ public struct TransitionOptions {
     }
 }
 
+extension TransitionOptions {
+    ///
+    /// Runs `changes` inside a zero-duration `NSAnimationContext` group when
+    /// `animated == false`, suppressing implicit animations triggered by AppKit.
+    /// When `animated == true`, runs `changes` directly so AppKit defaults apply.
+    ///
+    /// This is best-effort: AppKit presentation animations that cannot be disabled
+    /// (sheets, popovers, modal windows) ignore the flag entirely.
+    ///
+    @MainActor
+    func performWithAnimation(_ changes: () -> Void) {
+        if animated {
+            changes()
+        } else {
+            NSAnimationContext.runAnimationGroup { animationContext in
+                animationContext.duration = 0
+                animationContext.allowsImplicitAnimation = false
+                changes()
+            }
+        }
+    }
+}
+
 #endif

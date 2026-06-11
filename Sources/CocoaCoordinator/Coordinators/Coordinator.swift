@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSResponder, Coordinating {
+open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSResponder, Coordinating, NSUserInterfaceValidations {
     public private(set) weak var parent: (any Coordinating)?
 
     public private(set) var children: [any Coordinating] = []
@@ -95,6 +95,16 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
 
     open func completeTransition(for route: Route) {
         didCompleteTransition(route)
+    }
+
+    ///
+    /// Menu items and toolbar items whose action lands on this coordinator via the
+    /// responder chain are validated here. Defaults to enabling any item whose action
+    /// this coordinator responds to. Override to gate items on route state.
+    ///
+    open func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard let itemAction = item.action else { return false }
+        return responds(to: itemAction)
     }
 }
 

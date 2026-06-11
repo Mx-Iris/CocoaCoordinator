@@ -76,3 +76,12 @@ final class TestAppCoordinator: AppCoordinator<TestRoute> {
         .none()
     }
 }
+
+@MainActor
+final class ValidationTestCoordinator: AppCoordinator<TestRoute> {
+    override func prepareTransition(for route: TestRoute) -> AppTransition {
+        .none()
+    }
+
+    @objc func coordinatorTestAction(_ sender: Any?) {}
+}

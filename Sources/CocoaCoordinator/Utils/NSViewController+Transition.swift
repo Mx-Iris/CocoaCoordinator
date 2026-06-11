@@ -16,11 +16,7 @@ extension NSViewController {
         return firstPresentedViewController.topPresentedViewController
     }
 
-    public func present(onRoot: Bool, _ viewController: NSViewController?, mode: PresentationMode, completion: PresentationHandler?) {
-        guard let viewController else {
-            completion?()
-            return
-        }
+    public func present(onRoot: Bool, _ viewController: NSViewController, mode: PresentationMode, options transitionOptions: CocoaCoordinator.TransitionOptions = .default, completion: PresentationHandler?) {
         let presentingViewController = onRoot ? self : topPresentedViewController
         switch mode {
         case .asSheet:
@@ -30,7 +26,7 @@ extension NSViewController {
         case let .asPopover(positioningRect, positioningView, preferredEdge, behavior):
             presentingViewController.present(viewController, asPopoverRelativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
         case let .transition(options):
-            presentingViewController.transition(from: self, to: viewController, options: options, completionHandler: completion)
+            presentingViewController.transition(from: self, to: viewController, options: transitionOptions.animated ? options : [], completionHandler: completion)
             return
         case let .animator(animator):
             presentingViewController.present(viewController, animator: animator)
