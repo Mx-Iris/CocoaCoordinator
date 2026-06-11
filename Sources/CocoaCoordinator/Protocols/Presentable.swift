@@ -144,7 +144,7 @@ extension NSViewController {
         return presentingViewController != nil
             || presentedViewControllers?.isEmpty == false
             || parent != nil
-            || view.window != nil
+            || viewIfLoaded?.window != nil
     }
 
     func isInViewHierarchy(on window: NSWindow?) -> Bool {

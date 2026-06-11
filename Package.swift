@@ -33,5 +33,9 @@ let package = Package(
                 .product(name: "RxCocoa", package: "RxSwift"),
             ]
         ),
+        .testTarget(
+            name: "CocoaCoordinatorTests",
+            dependencies: ["CocoaCoordinator"]
+        ),
     ]
 )

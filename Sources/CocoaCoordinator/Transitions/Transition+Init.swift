@@ -84,29 +84,51 @@ extension Transition where ViewController: NSTabViewController {
 
 extension Transition where ViewController: NSViewController {
     public static func presentOnRoot(_ presentable: Presentable, mode: NSViewController.PresentationMode) -> Self {
-        Self(presentables: [presentable]) { _, vc, _, completion in
-            vc?.present(onRoot: true, presentable.viewController, mode: mode) {
-                presentable.presented(from: vc)
+        Self(presentables: [presentable]) { _, viewController, _, completion in
+            guard let presentingViewController = viewController else {
+                logger.warning("presentOnRoot transition performed without a view controller context.")
+                completion?()
+                return
+            }
+            presentingViewController.present(onRoot: true, presentable.viewController, mode: mode) {
+                presentable.presented(from: presentingViewController)
                 completion?()
             }
         }
     }
 
     public static func present(_ presentable: Presentable, mode: NSViewController.PresentationMode) -> Self {
-        Self(presentables: [presentable]) { _, vc, _, completion in
-            vc?.present(onRoot: false, presentable.viewController, mode: mode) {
-                presentable.presented(from: vc)
+        Self(presentables: [presentable]) { _, viewController, _, completion in
+            guard let presentingViewController = viewController else {
+                logger.warning("present transition performed without a view controller context.")
+                completion?()
+                return
+            }
+            presentingViewController.present(onRoot: false, presentable.viewController, mode: mode) {
+                presentable.presented(from: presentingViewController)
                 completion?()
             }
         }
     }
 
     public static func dismissToRoot() -> Self {
-        Self(presentables: []) { _, vc, _, completion in vc?.dismiss(toRoot: true, completion: completion) }
+        Self(presentables: []) { _, viewController, _, completion in
+            guard let dismissingViewController = viewController else {
+                completion?()
+                return
+            }
+            dismissingViewController.dismiss(toRoot: true, completion: completion)
+        }
     }
 
     public static func dismiss() -> Self {
-        Self(presentables: []) { _, vc, _, completion in vc?.dismiss(toRoot: false, completion: completion) }
+        Self(presentables: []) { _, viewController, _, completion in
+            guard let dismissingViewController = viewController else {
+                completion?()
+                return
+            }
+            dismissingViewController.dismiss(toRoot: false, completion: completion)
+        }
     }
 }
 
@@ -134,33 +156,34 @@ extension Transition where WindowController: NSWindowController {
     }
 
     public static func beginSheet(_ presentable: Presentable) -> Self {
-        Self(presentables: [presentable]) { wc, _, _, completion in
-            if let viewController = presentable.viewController {
-                wc?.window?.beginSheet(NSWindow(contentViewController: viewController)) { _ in
-                    completion?()
-                }
-            } else {
+        Self(presentables: [presentable]) { windowController, _, _, completion in
+            // Sheet presentation is synchronous in AppKit; `beginSheet`'s own handler
+            // fires on sheet dismissal, not presentation, so it must not gate completion.
+            guard let parentWindow = windowController?.window, let sheetViewController = presentable.viewController else {
                 completion?()
+                return
             }
+            parentWindow.beginSheet(NSWindow(contentViewController: sheetViewController))
+            completion?()
         }
     }
-    
+
     public static func beginSheet<Route: Routable, Transition: TransitionProtocol>(_ sceneCoordinator: SceneCoordinator<Route, Transition>) -> Self {
-        Self(presentables: []) { wc, _, _, completion in
-            if let window = sceneCoordinator.windowController.window {
-                wc?.window?.beginSheet(window) { _ in
-                    completion?()
-                }
-            } else {
+        Self(presentables: []) { windowController, _, _, completion in
+            guard let parentWindow = windowController?.window, let sheetWindow = sceneCoordinator.windowController.window else {
                 completion?()
+                return
             }
+            parentWindow.beginSheet(sheetWindow)
+            completion?()
         }
     }
 
     public static func endSheetOnTop() -> Self {
         Self(presentables: []) { windowController, _, _, completion in
-            guard let currentWindow = windowController?.window, let sheetParentWindow = currentWindow.sheetParent else { return }
-            sheetParentWindow.endSheet(currentWindow)
+            if let currentWindow = windowController?.window, let sheetParentWindow = currentWindow.sheetParent {
+                sheetParentWindow.endSheet(currentWindow)
+            }
             completion?()
         }
     }

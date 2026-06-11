@@ -12,11 +12,8 @@ extension NSViewController {
     }
 
     private var topPresentedViewController: NSViewController {
-        guard let presentedViewControllers else { return self }
-        for presentedViewController in presentedViewControllers {
-            return presentedViewController.topPresentedViewController
-        }
-        return self
+        guard let firstPresentedViewController = presentedViewControllers?.first else { return self }
+        return firstPresentedViewController.topPresentedViewController
     }
 
     public func present(onRoot: Bool, _ viewController: NSViewController?, mode: PresentationMode, completion: PresentationHandler?) {
@@ -42,10 +39,23 @@ extension NSViewController {
     }
 
     public func dismiss(toRoot: Bool, completion: PresentationHandler?) {
-        let presentedViewController = topPresentedViewController
-        let dismissalViewController = toRoot ? self : presentedViewController
-        dismissalViewController.dismiss(nil)
+        if toRoot {
+            dismissPresentedViewControllersRecursively()
+        } else {
+            // Dismiss from the presenting side: the action variant `dismiss(_:)` only
+            // works when the receiver itself was presented.
+            let topViewController = topPresentedViewController
+            topViewController.presentingViewController?.dismiss(topViewController)
+        }
         completion?()
+    }
+
+    private func dismissPresentedViewControllersRecursively() {
+        guard let currentlyPresentedViewControllers = presentedViewControllers, !currentlyPresentedViewControllers.isEmpty else { return }
+        for presentedViewController in currentlyPresentedViewControllers {
+            presentedViewController.dismissPresentedViewControllersRecursively()
+            dismiss(presentedViewController)
+        }
     }
 }
 

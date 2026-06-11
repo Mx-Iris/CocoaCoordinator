@@ -1,14 +1,173 @@
 import XCTest
-@testable import ModernCoordinator
+import AppKit
+import CocoaCoordinator
 
+@MainActor
 final class CoordinatorTests: XCTestCase {
-    func testExample() {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct
-        // results.
+    // MARK: Child lifecycle
+
+    func testChildrenArePrunedAfterTransitionCompletes() {
+        let parentRootViewController = TestViewController()
+        let parentCoordinator = TestViewCoordinator(rootViewController: parentRootViewController)
+        let childCoordinator = TestViewCoordinator()
+        parentRootViewController.addChild(childCoordinator.rootViewController)
+
+        let embedTransition = BasicViewTransition(presentables: [childCoordinator]) { _, _, _, completion in
+            completion?()
+        }
+        parentCoordinator.performTransition(embedTransition)
+        XCTAssertEqual(parentCoordinator.children.count, 1)
+
+        childCoordinator.rootViewController.removeFromParent()
+        parentCoordinator.performTransition(.none())
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
     }
 
-    static var allTests = [
-        ("testExample", testExample),
-    ]
+    func testChildInHierarchyIsNotPruned() {
+        let parentRootViewController = TestViewController()
+        let parentCoordinator = TestViewCoordinator(rootViewController: parentRootViewController)
+        let childCoordinator = TestViewCoordinator()
+        parentRootViewController.addChild(childCoordinator.rootViewController)
+        parentCoordinator.addChild(childCoordinator)
+
+        parentCoordinator.performTransition(.none())
+
+        XCTAssertEqual(parentCoordinator.children.count, 1)
+        XCTAssertTrue(parentCoordinator.children.first === childCoordinator)
+    }
+
+    func testRemoveChildUsesIdentity() {
+        let parentCoordinator = TestViewCoordinator()
+        let firstChild = TestViewCoordinator()
+        let secondChild = TestViewCoordinator()
+        parentCoordinator.addChild(firstChild)
+        parentCoordinator.addChild(secondChild)
+
+        parentCoordinator.removeChild(secondChild)
+
+        XCTAssertEqual(parentCoordinator.children.count, 1)
+        XCTAssertTrue(parentCoordinator.children.first === firstChild)
+    }
+
+    func testCanBeRemovedAsChildDoesNotForceLoadView() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+        parentCoordinator.addChild(childCoordinator)
+
+        parentCoordinator.performTransition(.none())
+
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
+        XCTAssertFalse(childCoordinator.rootViewController.isViewLoaded)
+    }
+
+    // MARK: Completion discipline
+
+    func testMultipleChainExecutesInOrderAndCompletesOnce() {
+        var executionOrder: [Int] = []
+        func step(_ stepIndex: Int) -> BasicViewTransition {
+            BasicViewTransition(presentables: []) { _, _, _, completion in
+                executionOrder.append(stepIndex)
+                completion?()
+            }
+        }
+
+        var completionCallCount = 0
+        BasicViewTransition.multiple(step(1), step(2), step(3)).perform(on: nil, in: nil, with: .default) {
+            completionCallCount += 1
+        }
+
+        XCTAssertEqual(executionOrder, [1, 2, 3])
+        XCTAssertEqual(completionCallCount, 1)
+    }
+
+    func testPresentWithNilContextStillCallsCompletion() {
+        var completed = false
+        BasicViewTransition.present(TestViewController(), mode: .asSheet).perform(on: nil, in: nil, with: .default) {
+            completed = true
+        }
+        XCTAssertTrue(completed)
+    }
+
+    func testCompletionGuardReportsDroppedCompletion() {
+        var recordedViolations: [CompletionGuard.Violation] = []
+        let originalHandler = CompletionGuard.violationHandler
+        defer { CompletionGuard.violationHandler = originalHandler }
+        CompletionGuard.violationHandler = { violation, _ in recordedViolations.append(violation) }
+
+        let droppingTransition = BasicViewTransition(presentables: []) { _, _, _, _ in }
+        droppingTransition.perform(on: nil, in: nil, with: .default) {}
+
+        XCTAssertEqual(recordedViolations, [.droppedWithoutCalling])
+    }
+
+    func testCompletionGuardReportsDoubleCall() {
+        var recordedViolations: [CompletionGuard.Violation] = []
+        let originalHandler = CompletionGuard.violationHandler
+        defer { CompletionGuard.violationHandler = originalHandler }
+        CompletionGuard.violationHandler = { violation, _ in recordedViolations.append(violation) }
+
+        var completionCallCount = 0
+        let doubleCallingTransition = BasicViewTransition(presentables: []) { _, _, _, completion in
+            completion?()
+            completion?()
+        }
+        doubleCallingTransition.perform(on: nil, in: nil, with: .default) {
+            completionCallCount += 1
+        }
+
+        XCTAssertEqual(completionCallCount, 1)
+        XCTAssertEqual(recordedViolations, [.calledMoreThanOnce])
+    }
+
+    // MARK: Initial route timing
+
+    func testInitialRouteCompletesAfterTransitionCompletion() {
+        let driver = ManualTransitionDriver()
+        let coordinator = TestViewCoordinator(initialRoute: .initial) { _ in driver.makeTransition() }
+
+        var completedRoutes: [TestRoute] = []
+        coordinator.didCompleteTransition = { completedRoutes.append($0) }
+        XCTAssertTrue(completedRoutes.isEmpty)
+
+        driver.finish()
+        XCTAssertEqual(completedRoutes, [.initial])
+    }
+
+    // MARK: AppKit semantics
+
+    func testDismissToRootDismissesAllPresentedViewControllers() {
+        let rootViewController = TestViewController()
+        let firstPresented = TestViewController()
+        let secondPresented = TestViewController()
+        let animator = TestPresentationAnimator()
+
+        rootViewController.present(firstPresented, animator: animator)
+        firstPresented.present(secondPresented, animator: animator)
+        XCTAssertEqual(rootViewController.presentedViewControllers?.count, 1)
+        XCTAssertEqual(firstPresented.presentedViewControllers?.count, 1)
+
+        var completed = false
+        rootViewController.dismiss(toRoot: true) { completed = true }
+
+        XCTAssertTrue(completed)
+        XCTAssertEqual(rootViewController.presentedViewControllers?.count ?? 0, 0)
+        XCTAssertNil(firstPresented.presentingViewController)
+        XCTAssertNil(secondPresented.presentingViewController)
+    }
+
+    func testBeginSheetCompletionFiresSynchronously() {
+        let parentWindow = NSWindow(contentViewController: TestViewController())
+        parentWindow.isReleasedWhenClosed = false
+        let parentWindowController = NSWindowController(window: parentWindow)
+
+        var completed = false
+        BasicSceneTransition.beginSheet(TestViewController()).perform(on: parentWindowController, in: nil, with: .default) {
+            completed = true
+        }
+
+        XCTAssertTrue(completed)
+        if let attachedSheet = parentWindow.attachedSheet {
+            parentWindow.endSheet(attachedSheet)
+        }
+    }
 }

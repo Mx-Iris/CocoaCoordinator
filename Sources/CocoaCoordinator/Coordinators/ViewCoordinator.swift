@@ -20,7 +20,8 @@ open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coo
     open override func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {
         setupNextResponder()
         transition.presentables.compactMap { $0 as? (any Coordinating) }.forEach(addChild(_:))
-        transition.perform(on: nil, in: rootViewController, with: options) {
+        transition.perform(on: nil, in: rootViewController, with: options) { [weak self] in
+            self?.removeChildrenIfNeeded()
             completion?()
         }
     }

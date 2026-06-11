@@ -1,7 +1,4 @@
 import AppKit
-import OSLog
-
-private let logger = Logger(subsystem: "com.MxIris.CocoaCoordinator", category: "Coordinator")
 
 @MainActor
 open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSResponder, Coordinating {
@@ -17,8 +14,12 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
 
     public init(initialRoute: Route?) {
         super.init()
-        initialRoute.map { prepareTransition(for: $0) }.map { performTransition($0) }
-        initialRoute.map { completeTransition(for: $0) }
+        if let initialRoute {
+            let initialTransition = prepareTransition(for: initialRoute)
+            performTransition(initialTransition) { [weak self] in
+                self?.completeTransition(for: initialRoute)
+            }
+        }
     }
 
     public init(initialTranstion: Transition?) {
@@ -45,10 +46,10 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
     }
 
     public func removeChild(_ coordinator: any Coordinating) {
-        if let index = children.firstIndex(where: { $0.identifer == coordinator.identifer }) {
-            let child = children[index]
-            child.removeAllChild()
-            children.remove(at: index)
+        if let childIndex = children.firstIndex(where: { $0 === coordinator }) {
+            let childCoordinator = children[childIndex]
+            childCoordinator.removeAllChild()
+            children.remove(at: childIndex)
         } else {
             logger.warning("Couldn't remove coordinator: \(String(describing: coordinator)). It's not a child coordinator.")
         }
@@ -81,7 +82,8 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
     }
 
     open func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {
-        transition.perform(on: nil, in: nil, with: options) {
+        transition.perform(on: nil, in: nil, with: options) { [weak self] in
+            self?.removeChildrenIfNeeded()
             completion?()
         }
     }

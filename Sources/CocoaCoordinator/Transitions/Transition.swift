@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 public struct Transition<WindowController, ViewController>: TransitionProtocol {
-    public typealias PerformClosure = @MainActor @Sendable (
+    public typealias PerformClosure = @MainActor (
         _ windowController: WindowController?,
         _ viewController: ViewController?,
         _ options: TransitionOptions,
@@ -25,8 +25,7 @@ public struct Transition<WindowController, ViewController>: TransitionProtocol {
     }
 
     public func perform(on windowController: WindowController?, in viewController: ViewController?, with options: TransitionOptions, completion: PresentationHandler?) {
-        autoreleasepool {
-            _perform(windowController, viewController, options, completion)
-        }
+        let completionGuard = CompletionGuard(completion: completion, transitionDescription: String(describing: Self.self))
+        _perform(windowController, viewController, options) { completionGuard.fulfill() }
     }
 }
