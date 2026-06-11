@@ -52,6 +52,69 @@ extension Transition {
             completion?()
         }
     }
+
+    ///
+    /// Runs an application-blocking modal loop for the presentable in a standalone
+    /// window.
+    ///
+    /// Unlike `.beginModal(_:)`, this blocks inside the transition until the modal
+    /// loop ends (`.stopModal()`, `.stopModal(withCode:)`, `.abortModal()`, or the
+    /// user closing the window, which yields `.cancel`). The transition completion —
+    /// and any subsequent step in a `.multiple` chain — fires only after the modal
+    /// ends; `onEnd` receives the modal response first.
+    ///
+    public static func runModal(_ presentable: any ViewPresentable, onEnd modalEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
+        Self(presentables: [presentable]) { _, _, _, completion in
+            presentable.presented(from: nil)
+            let modalResponse = ModalWindowManager.shared.runModal(for: presentable.viewController)
+            modalEndHandler?(modalResponse)
+            completion?()
+        }
+    }
+
+    /// Runs an application-blocking modal loop for the presentable's own window.
+    /// The window is closed when the modal loop ends.
+    public static func runModal(_ presentable: any WindowPresentable, onEnd modalEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
+        Self(presentables: [presentable]) { _, _, _, completion in
+            guard let modalWindow = presentable.windowController.window else {
+                logger.warning("runModal transition performed without a loadable window.")
+                completion?()
+                return
+            }
+            presentable.presented(from: nil)
+            let modalResponse = ModalWindowManager.shared.runModal(for: modalWindow)
+            modalEndHandler?(modalResponse)
+            completion?()
+        }
+    }
+
+    /// Stops the current blocking modal loop started by `.runModal(_:)`.
+    /// Use from within the modal loop (e.g. a button action in the modal window).
+    public static func stopModal() -> Self {
+        Self(presentables: []) { _, _, _, completion in
+            NSApplication.shared.stopModal()
+            completion?()
+        }
+    }
+
+    /// Stops the current blocking modal loop, delivering the given response to
+    /// `.runModal(_:onEnd:)`.
+    public static func stopModal(withCode returnCode: NSApplication.ModalResponse) -> Self {
+        Self(presentables: []) { _, _, _, completion in
+            NSApplication.shared.stopModal(withCode: returnCode)
+            completion?()
+        }
+    }
+
+    /// Aborts the current blocking modal loop. Unlike `.stopModal()`, this also
+    /// works when invoked outside the modal loop's own callouts (e.g. from another
+    /// thread or a timer firing in a different run loop mode).
+    public static func abortModal() -> Self {
+        Self(presentables: []) { _, _, _, completion in
+            NSApplication.shared.abortModal()
+            completion?()
+        }
+    }
 }
 
 #endif

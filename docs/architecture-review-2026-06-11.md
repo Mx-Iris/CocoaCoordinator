@@ -187,3 +187,5 @@ README.md 同步更新（英文，面向公众）。
 - **`GlobalPopover`**：修复 `behavior` 从未设置的问题（旧默认 `.applicationDefined` 点外部不会关闭，而 `close()` 又没有对应 transition——popover 一旦显示永远关不掉）；transition 暴露 `behavior` 参数默认 `.transient`；新增 `.closePopover()` transition；重复 show 先关旧 popover；标 `@MainActor`。
 - 两个工厂的 `presentables` 现在包含 presentable，模态/popover 展示的 coordinator 会被正常收编与剪枝。
 - 新增测试：modal session LIFO 栈、popover show/close（依赖 window server 的断言带 `XCTSkip` 降级）。
+
+**追加（2026-06-12）：阻塞式 `runModal` 家族**——`runModal(_:onEnd:)`（ViewPresentable / WindowPresentable 双重载）、`stopModal()`、`stopModal(withCode:)`、`abortModal()`。与 `beginModal`（非阻塞 session）互补：`runModal` 在 perform 闭包内阻塞直到 modal 循环结束，completion 与 `.multiple` 链后续步骤在 modal 结束后才执行，`ModalResponse` 经 `onEnd:` 交付。Manager 层用 `willCloseNotification` 观察（不占用窗口 delegate）兜底「用户直接关窗」→ `stopModal(withCode: .cancel)`，并在 `runModal` 返回后先移除观察再关窗，避免向下一个 modal session 泄漏 stale stop 标记。`stop(_:)` 刻意未包装：它是通用 run loop 停止，无 modal 运行时会终止主事件循环，非 modal 专属语义。测试用挂在 `.modalPanel` mode 的 Timer 从循环内部停止 + 安全 abort 定时器防挂死。

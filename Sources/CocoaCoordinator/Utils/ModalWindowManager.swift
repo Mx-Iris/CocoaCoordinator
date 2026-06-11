@@ -43,6 +43,43 @@ final class ModalWindowManager: NSObject, NSWindowDelegate {
         end(topEntry, closingWindow: true)
     }
 
+    ///
+    /// Runs an application-blocking modal loop for the window, returning when the
+    /// loop ends (`stopModal`/`stopModal(withCode:)`/`abortModal`, or the user
+    /// closing the window, which yields `.cancel`).
+    ///
+    /// The window-close watch uses a notification observer instead of the window
+    /// delegate, so a delegate owned by the caller is left untouched. Without the
+    /// watch, closing the window directly would leave the application spinning a
+    /// modal loop with no window.
+    ///
+    @discardableResult
+    func runModal(for window: NSWindow) -> NSApplication.ModalResponse {
+        let closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                NSApplication.shared.stopModal(withCode: .cancel)
+            }
+        }
+        let modalResponse = NSApplication.shared.runModal(for: window)
+        // Remove the observer before closing: a stopModal issued outside a running
+        // modal loop would leak a stale stop flag into the next modal session.
+        NotificationCenter.default.removeObserver(closeObserver)
+        window.close()
+        return modalResponse
+    }
+
+    /// Runs an application-blocking modal loop for the view controller in a
+    /// standalone window, mirroring the `beginModalSession(for:)` window setup.
+    @discardableResult
+    func runModal(for viewController: NSViewController) -> NSApplication.ModalResponse {
+        let window = NSWindow(contentViewController: viewController)
+        window.styleMask = [.titled, .closable]
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.center()
+        return runModal(for: window)
+    }
+
     func windowWillClose(_ notification: Notification) {
         // Covers the user closing the window directly (title bar button); the session
         // must end even when `endModalSession()` was never called.

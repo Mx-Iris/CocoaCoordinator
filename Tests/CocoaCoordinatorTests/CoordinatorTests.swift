@@ -317,6 +317,62 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertNil(NSApplication.shared.modalWindow)
     }
 
+    /// Schedules `block` to run inside a blocking modal loop: `runModal(for:)` spins
+    /// in the modal-panel run loop mode, where default-mode timers never fire.
+    private func scheduleDuringModalLoop(after delay: TimeInterval, _ block: @escaping @MainActor () -> Void) {
+        let timer = Timer(timeInterval: delay, repeats: false) { _ in
+            MainActor.assumeIsolated { block() }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+    }
+
+    /// Prevents a hung test run if the modal loop never services the stop timer:
+    /// the safety abort ends the loop with `.abort` so assertions fail instead.
+    private func scheduleModalSafetyAbort() -> Timer {
+        let timer = Timer(timeInterval: 3, repeats: false) { _ in
+            MainActor.assumeIsolated { NSApplication.shared.abortModal() }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        return timer
+    }
+
+    func testRunModalBlocksUntilStoppedAndDeliversResponse() {
+        let safetyAbortTimer = scheduleModalSafetyAbort()
+        defer { safetyAbortTimer.invalidate() }
+
+        var windowWasModalDuringLoop = false
+        scheduleDuringModalLoop(after: 0.05) {
+            windowWasModalDuringLoop = NSApplication.shared.modalWindow != nil
+            AppTransition.stopModal(withCode: .OK).perform(on: nil, in: nil, with: .default, completion: nil)
+        }
+
+        var modalResponse: NSApplication.ModalResponse?
+        var completed = false
+        AppTransition.runModal(TestViewController(), onEnd: { modalResponse = $0 }).perform(on: nil, in: nil, with: .default) {
+            completed = true
+        }
+
+        XCTAssertTrue(completed)
+        XCTAssertTrue(windowWasModalDuringLoop)
+        XCTAssertEqual(modalResponse, .OK)
+        XCTAssertNil(NSApplication.shared.modalWindow)
+    }
+
+    func testRunModalStopsWhenWindowClosedDirectly() {
+        let safetyAbortTimer = scheduleModalSafetyAbort()
+        defer { safetyAbortTimer.invalidate() }
+
+        scheduleDuringModalLoop(after: 0.05) {
+            NSApplication.shared.modalWindow?.close()
+        }
+
+        var modalResponse: NSApplication.ModalResponse?
+        AppTransition.runModal(TestViewController(), onEnd: { modalResponse = $0 }).perform(on: nil, in: nil, with: .default, completion: nil)
+
+        XCTAssertEqual(modalResponse, .cancel)
+        XCTAssertNil(NSApplication.shared.modalWindow)
+    }
+
     func testGlobalPopoverShowsAndCloses() throws {
         let hostViewController = TestViewController()
         hostViewController.view.frame = NSRect(x: 0, y: 0, width: 200, height: 200)
