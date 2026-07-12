@@ -96,9 +96,15 @@ extension Transition {
         }
     }
 
-    public static func route<C: Coordinating>(_ route: C.Route, on coordinator: C) -> Self {
+    public static func route<RoutedCoordinator: Coordinating>(_ route: RoutedCoordinator.Route, on coordinator: RoutedCoordinator) -> Self {
         let transition = coordinator.prepareTransition(for: route)
-        return Transition(presentables: transition.presentables) { _, _, options, completion in
+        let routedCoordinatorPresentables: [any Presentable]
+        if let routedCoordinatorPresentable = coordinator as? any Presentable {
+            routedCoordinatorPresentables = [routedCoordinatorPresentable]
+        } else {
+            routedCoordinatorPresentables = []
+        }
+        return Transition(presentables: routedCoordinatorPresentables + transition.presentables) { _, _, options, completion in
             coordinator.performTransition(transition, with: options) {
                 completion?()
                 coordinator.completeTransition(for: route)
@@ -106,7 +112,7 @@ extension Transition {
         }
     }
 
-    public static func route<C: Coordinating>(on coordinator: C, to route: C.Route) -> Self {
+    public static func route<RoutedCoordinator: Coordinating>(on coordinator: RoutedCoordinator, to route: RoutedCoordinator.Route) -> Self {
         self.route(route, on: coordinator)
     }
 

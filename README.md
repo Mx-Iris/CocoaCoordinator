@@ -49,7 +49,7 @@ router.trigger(.settings)
 ### Lifecycle guarantees
 
 - Every transition completion fires exactly once on every path; violations are caught by an internal guard (assertion in DEBUG).
-- Child coordinators contained in a transition's presentables are added automatically and pruned automatically once their views/windows leave the screen.
+- Child coordinators contained in a transition's presentables are added automatically and pruned automatically once their views/windows leave the screen. Routing to a coordinator that conforms to `Presentable` includes that coordinator in the routed transition automatically.
 - `TransitionOptions(animated:)` is honored wherever AppKit allows animation control.
 
 ## Reactive Extensions

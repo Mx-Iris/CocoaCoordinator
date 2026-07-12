@@ -42,6 +42,7 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
     }
 
     public func addChild(_ coordinator: any Coordinating) {
+        guard !children.contains(where: { $0 === coordinator }) else { return }
         children.append(coordinator)
         coordinator.registerParent(self)
     }

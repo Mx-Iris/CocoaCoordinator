@@ -49,6 +49,17 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(parentCoordinator.children.first === firstChild)
     }
 
+    func testAddingTheSameChildMoreThanOnceIsIdempotent() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+
+        parentCoordinator.addChild(childCoordinator)
+        parentCoordinator.addChild(childCoordinator)
+
+        XCTAssertEqual(parentCoordinator.children.count, 1)
+        XCTAssertTrue(parentCoordinator.children.first === childCoordinator)
+    }
+
     func testCanBeRemovedAsChildDoesNotForceLoadView() {
         let parentCoordinator = TestViewCoordinator()
         let childCoordinator = TestViewCoordinator()
@@ -196,6 +207,15 @@ final class CoordinatorTests: XCTestCase {
         // The window was never shown, so the completion-time pruning removes the child.
         pendingCompletion?()
         XCTAssertTrue(parentCoordinator.children.isEmpty)
+    }
+
+    func testRouteIncludesTheRoutedSceneCoordinatorAsAPresentable() {
+        let sceneCoordinator = TestSceneCoordinator()
+        let transition = AppTransition.route(on: sceneCoordinator, to: .initial)
+
+        XCTAssertTrue(transition.presentables.contains { presentable in
+            (presentable as AnyObject) === sceneCoordinator
+        })
     }
 
     func testSceneCoordinatorWithVisibleWindowIsNotPruned() throws {
