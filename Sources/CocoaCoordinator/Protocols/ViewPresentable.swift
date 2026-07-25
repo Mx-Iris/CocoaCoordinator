@@ -35,11 +35,11 @@ extension ViewPresentable {
         window.makeKeyAndOrderFront(nil)
         presented?(from: window)
 
-        if let previousRoot {
-            previousRoot.removeFromParent()
-            previousRoot.dismiss(nil)
-            previousRoot.viewIfLoaded?.removeFromSuperview()
-        }
+        // AppKit detaches the outgoing root on its own: by this point its `parent`,
+        // `view.superview` and `presentingViewController` are all nil already. What it
+        // does *not* touch is whatever that root itself presented — those stay attached
+        // to a controller that no longer belongs to any window, so dismiss them here.
+        previousRoot?.dismiss(toRoot: true, completion: nil)
     }
 
     func canBeRemovedAsChild() -> Bool {

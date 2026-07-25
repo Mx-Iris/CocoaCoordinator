@@ -66,6 +66,8 @@ The framework implements the Coordinator pattern for macOS (AppKit). Abstraction
 - **Completion discipline**: every `Transition` perform closure must call its completion exactly once on every path (including all guard/early-return paths). `CompletionGuard` wraps every `perform` call and reports violations (assert in DEBUG, `Logger.fault` in release); `.multiple` chains stall on a dropped completion.
 - **Child lifecycle**: presentable coordinators are added as children before `perform`; `removeChildrenIfNeeded()` runs in the perform completion, before the user completion. Pruning rules: view side checks `presentingViewController/presentedViewControllers/parent/viewIfLoaded?.window` (never force-loads views); window side checks `isVisible || isMiniaturized || sheetParent != nil` on `windowIfLoaded` (never force-loads windows). A window hidden for reuse counts as removable — its owner must retain the coordinator.
 - **`removeChild` compares identity (`===`)**; `identifier` is a debugging label only.
+- **Child detachment**: every removal path (`removeChild`, `removeAllChildren`, `removeAllChildren(of:)`, `removeChildrenIfNeeded`) funnels through the private `detach(_:)`, which clears the child's own subtree and then its `parent`. A path that skips it leaves a detached coordinator still reporting a parent.
+- **AppKit allows simultaneous presentations**: `presentedViewControllers` is an array in presentation order, so the topmost entry is `.last`, not `.first` (UIKit's singular `presentedViewController` has no equivalent). `mostRecentlyPresentedViewController` walks it correctly; taking `.first` targets the *oldest* presentation.
 - **Sheet timing**: AppKit sheet presentation is synchronous; `NSWindow.beginSheet`'s handler fires on sheet *dismissal* and is exposed via the `onEnd:` parameter, never used to gate the transition completion.
 - **Initial route** executes synchronously in `init(initialRoute:)`; `completeTransition` fires inside the transition completion. Transitions that need a visible window (sheets, popovers) should be triggered after `showWindow`.
 - **Responder chain**: `setupNextResponder()` is idempotent and re-applied before every transition. AppKit may rewrite a VC's `nextResponder` when views move between windows; apps sensitive to the gap can call `setupNextResponder()` from `viewDidAppear`/`windowDidBecomeKey`.
@@ -78,13 +80,13 @@ Organized per host type:
 - `Transition+SplitView.swift` — `set` (2/3/4-column), `toggleSidebar`, `toggleInspector` (macOS 14+), `collapse`/`expand(itemAt:)`, `insert(_:kind:at:)`, `removeItem(at:)`
 - `Transition+TabView.swift` — `select`, `set`, `add`/`insert`/`remove`
 - `Transition+Window.swift` — `show`, `close`, `makeKeyAndOrderFront`, `orderFront`, `orderOut`, `center`, `cascade(from:)`, `addTabbedWindow`, `beginSheet`/`endSheet`/`endSheetOnTop`
-- `Transition+Embed.swift` — `embed(_:in:replacing:)` / `removeEmbedded` (uses the `Container` protocol; container's VC requirement is `containedViewController`)
+- `Transition+Embed.swift` — `embed(_:in:replacing:)` / `transition(to:in:options:)` / `removeEmbedded` (uses the `Container` protocol; container's VC requirement is `containedViewController`). `transition(to:in:)` is the only correct way to drive `NSViewController.transition(from:to:)`: that API swaps two existing *children* and raises `NSInternalInconsistencyException: We must be the parent of toViewController` unless both are already children of the receiver — so the factory adds the incoming controller as a child first and detaches the outgoing one on completion, falling back to `embed` when the container is empty. Do not reintroduce it as a `PresentationMode` case; presentation can never satisfy that precondition.
 - `Transition+Global.swift` — context-free transitions available on every `Transition` including `AppTransition`:
   - `beginModal`/`endModal` — non-blocking app-global modal sessions backed by `ModalWindowManager` (LIFO session stack; ended by `.endModal()` or closing the window)
   - `runModal(_:onEnd:)`/`stopModal`/`stopModal(withCode:)`/`abortModal` — blocking modal loop (`NSApp.runModal(for:)`); the transition completion and any subsequent `.multiple` step fire only after the loop ends; user-close yields `.cancel` via a willCloseNotification watch (never touches the window's delegate)
   - `popover(_:relativeTo:of:preferredEdge:behavior:)`/`closePopover` — single app-global popover backed by `GlobalPopover`, default behavior `.transient`
 
-`TransitionOptions.animated` is honored only where AppKit allows control (split item collapse/expand, sidebar/inspector toggles, the `.transition` presentation mode). Sheet/popover/modal presentation animations cannot be disabled and ignore the flag.
+`TransitionOptions.animated` is honored only where AppKit allows control (split item collapse/expand, sidebar/inspector toggles, `transition(to:in:options:)`). Sheet/popover/modal presentation animations cannot be disabled and ignore the flag — which is why `present(onRoot:_:mode:options:completion:)` ignores its `options` argument entirely for every remaining mode.
 
 **Adding a new route flow:**
 1. Define a `Routable` enum for your routes
@@ -99,3 +101,4 @@ Organized per host type:
 
 - `docs/architecture-review-2026-06-11.md` — the architecture review and refactor plan this codebase shape derives from (dead-code audit, correctness fixes, AppKit-first redesign).
 - `docs/PresentationCallbackDispatch.md` — why `presented(from:)` silently never fired for subclasses, and the fix (`@objc` protocol with an `optional` requirement, plus the explicit member generic classes need).
+- `docs/AppKitSemanticsCorrections.md` — four UIKit-isms corrected: dismissing the oldest instead of the topmost presentation, `setRoot(for:)` cleaning up what AppKit already cleaned, the always-crashing `.transition` presentation mode, and incomplete child detachment.

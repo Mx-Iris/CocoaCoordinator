@@ -250,6 +250,120 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(NSApplication.shared.nextResponder === appCoordinator)
     }
 
+    // MARK: AppKit semantics corrections
+
+    /// AppKit allows several simultaneous presentations, so `presentedViewControllers`
+    /// is an array in presentation order. Dismissing must target the last (topmost)
+    /// entry — taking the first would close the oldest presentation instead.
+    func testDismissTargetsTheMostRecentlyPresentedViewController() {
+        let rootViewController = TestViewController()
+        let earlierPresented = TestViewController()
+        let latestPresented = TestViewController()
+        let animator = TestPresentationAnimator()
+
+        rootViewController.present(earlierPresented, animator: animator)
+        rootViewController.present(latestPresented, animator: animator)
+        XCTAssertEqual(rootViewController.presentedViewControllers?.count, 2)
+
+        var completed = false
+        rootViewController.dismiss(toRoot: false) { completed = true }
+
+        XCTAssertTrue(completed)
+        let remainingPresented = rootViewController.presentedViewControllers ?? []
+        XCTAssertFalse(remainingPresented.contains(latestPresented))
+        XCTAssertTrue(remainingPresented.contains(earlierPresented))
+    }
+
+    /// AppKit detaches the outgoing root itself, but leaves whatever that root had
+    /// presented attached to it.
+    func testSetRootDismissesWhatTheOutgoingRootPresented() {
+        let outgoingRoot = TestViewController()
+        let window = NSWindow(contentViewController: outgoingRoot)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let presentedByOutgoingRoot = TestViewController()
+        outgoingRoot.present(presentedByOutgoingRoot, animator: TestPresentationAnimator())
+        XCTAssertEqual(outgoingRoot.presentedViewControllers?.count, 1)
+
+        let incomingRoot = TestViewController()
+        incomingRoot.setRoot(for: window)
+
+        XCTAssertTrue(window.contentViewController === incomingRoot)
+        XCTAssertEqual(outgoingRoot.presentedViewControllers?.count ?? 0, 0)
+        XCTAssertNil(presentedByOutgoingRoot.presentingViewController)
+    }
+
+    /// `NSViewController.transition(from:to:)` raises if either controller is not
+    /// already a child of the receiver, so the factory must establish parentage first.
+    func testTransitionToSwapsTheEmbeddedChild() {
+        let containerViewController = TestViewController()
+        let outgoingChild = TestViewController()
+        let incomingChild = TestViewController()
+
+        BasicViewTransition
+            .embed(outgoingChild, in: containerViewController)
+            .perform(on: nil, in: containerViewController, with: .default, completion: nil)
+        XCTAssertTrue(containerViewController.children.contains(outgoingChild))
+
+        var completed = false
+        BasicViewTransition
+            .transition(to: incomingChild, in: containerViewController)
+            .perform(on: nil, in: containerViewController, with: TransitionOptions(animated: false)) {
+                completed = true
+            }
+
+        XCTAssertTrue(completed)
+        XCTAssertTrue(containerViewController.children.contains(incomingChild))
+        XCTAssertFalse(containerViewController.children.contains(outgoingChild))
+        XCTAssertTrue(incomingChild.view.superview === containerViewController.view)
+    }
+
+    /// With nothing embedded there is no `from` controller, so the transition
+    /// degenerates into an embed rather than raising.
+    func testTransitionToFallsBackToEmbedOnAnEmptyContainer() {
+        let containerViewController = TestViewController()
+        let incomingChild = TestViewController()
+
+        var completed = false
+        BasicViewTransition
+            .transition(to: incomingChild, in: containerViewController)
+            .perform(on: nil, in: containerViewController, with: .default) { completed = true }
+
+        XCTAssertTrue(completed)
+        XCTAssertTrue(containerViewController.children.contains(incomingChild))
+        XCTAssertTrue(incomingChild.view.superview === containerViewController.view)
+    }
+
+    func testRemoveAllChildrenOfTypeDetachesSubtreeAndParent() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+        let grandchildCoordinator = TestViewCoordinator()
+        parentCoordinator.addChild(childCoordinator)
+        childCoordinator.addChild(grandchildCoordinator)
+
+        XCTAssertTrue(childCoordinator.parent === parentCoordinator)
+        XCTAssertEqual(childCoordinator.children.count, 1)
+
+        parentCoordinator.removeAllChildren(of: TestViewCoordinator.self)
+
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
+        XCTAssertTrue(childCoordinator.children.isEmpty)
+        XCTAssertNil(childCoordinator.parent)
+    }
+
+    func testRemoveFromParentClearsTheParentReference() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+        parentCoordinator.addChild(childCoordinator)
+        XCTAssertTrue(childCoordinator.parent === parentCoordinator)
+
+        childCoordinator.removeFromParent()
+
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
+        XCTAssertNil(childCoordinator.parent)
+    }
+
     // MARK: Presentation callbacks
 
     // `presented(from:)` is an optional `@objc` requirement, dispatched through the

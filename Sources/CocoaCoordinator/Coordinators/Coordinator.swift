@@ -51,27 +51,52 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
         parent = coordinator
     }
 
+    public func unregisterParent() {
+        parent = nil
+    }
+
     public func removeChild(_ coordinator: any Coordinating) {
         if let childIndex = children.firstIndex(where: { $0 === coordinator }) {
             let childCoordinator = children[childIndex]
-            childCoordinator.removeAllChildren()
             children.remove(at: childIndex)
+            detach(childCoordinator)
         } else {
             logger.warning("Couldn't remove coordinator: \(String(describing: coordinator)). It's not a child coordinator.")
         }
     }
 
-    public func removeAllChildren<T>(of type: T.Type) {
-        children.removeAll(where: { $0 is T })
+    public func removeAllChildren<CoordinatorType>(of type: CoordinatorType.Type) {
+        let removedChildren = children.filter { $0 is CoordinatorType }
+        children.removeAll { $0 is CoordinatorType }
+        removedChildren.forEach(detach)
     }
 
     public func removeAllChildren() {
-        children.forEach { $0.removeAllChildren() }
+        let removedChildren = children
         children.removeAll()
+        removedChildren.forEach(detach)
     }
 
     public func removeChildrenIfNeeded() {
-        children.removeAll { $0.canBeRemovedAsChild() }
+        var retainedChildren: [any Coordinating] = []
+        var removedChildren: [any Coordinating] = []
+        for child in children {
+            if child.canBeRemovedAsChild() {
+                removedChildren.append(child)
+            } else {
+                retainedChildren.append(child)
+            }
+        }
+        children = retainedChildren
+        removedChildren.forEach(detach)
+    }
+
+    /// Tears down a coordinator that has just been taken out of `children`: its own
+    /// subtree goes first, then its parent reference is cleared. Every removal path
+    /// funnels through here so the tree cannot be left holding a stale parent.
+    private func detach(_ coordinator: any Coordinating) {
+        coordinator.removeAllChildren()
+        coordinator.unregisterParent()
     }
 
     /// Adds every coordinator contained in the transition's presentables as a child.
