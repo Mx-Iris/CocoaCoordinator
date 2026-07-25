@@ -52,6 +52,30 @@ router.trigger(.settings)
 - Child coordinators contained in a transition's presentables are added automatically and pruned automatically once their views/windows leave the screen. Routing to a coordinator that conforms to `Presentable` includes that coordinator in the routed transition automatically.
 - `TransitionOptions(animated:)` is honored wherever AppKit allows animation control.
 
+### Presentation callbacks
+
+A presentable is notified when a transition shows it, along with the context it was shown in. Implementing the callback is optional — omit it and nothing happens:
+
+```swift
+// NSViewController / NSWindowController subclasses — no `override`
+final class DetailViewController: NSViewController {
+    func presented(from presentable: (any Presentable)?) {
+        startObserving()
+    }
+}
+
+// Coordinators and RedirectionRouter — with `override`
+final class DetailCoordinator: ViewCoordinator<DetailRoute, BasicViewTransition> {
+    override func presented(from presentable: (any Presentable)?) {
+        startObserving()
+    }
+}
+```
+
+Same signature on both sides; only the `override` keyword differs. `Presentable` is an `@objc` protocol whose requirement is `optional`, so dispatch runs through the Objective-C method table — which is what allows a subclass implementation to be found at all. Swift infers `@objc` for a matching method on AppKit's (non-generic) classes, but not on the generic coordinator classes, so those declare the member explicitly and you override it.
+
+> **Upgrading:** earlier versions never dispatched this callback to subclasses, so any `presented(from:)` you wrote was dead code that now starts running — worth reviewing if it has side effects. View and window controller subclasses need no source change; coordinator subclasses get a compile error asking for `override`. See `docs/PresentationCallbackDispatch.md`.
+
 ## Reactive Extensions
 
 The `RxCocoaCoordinator` target provides RxSwift bindings:

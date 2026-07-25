@@ -85,3 +85,87 @@ final class ValidationTestCoordinator: AppCoordinator<TestRoute> {
 
     @objc func coordinatorTestAction(_ sender: Any?) {}
 }
+
+// MARK: - Presentation callback recorders
+
+/// Subclasses that record the presentation callback, so that dispatch to a
+/// subclass implementation can be asserted rather than assumed.
+///
+/// Note the asymmetry, which the tests exist to pin down: the AppKit classes get
+/// `@objc` inferred for a method matching the optional requirement, so no `override`
+/// is involved, while the generic coordinators need the base-class member and
+/// therefore do use `override`.
+
+final class PresentationRecordingViewController: NSViewController {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    override func loadView() { view = NSView() }
+
+    func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}
+
+final class PresentationRecordingWindowController: NSWindowController {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    convenience init() {
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        self.init(window: window)
+    }
+
+    func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}
+
+/// A view controller that implements nothing — the optional requirement must be
+/// skipped without tripping over a missing selector.
+final class SilentViewController: NSViewController {
+    override func loadView() { view = NSView() }
+}
+
+@MainActor
+final class PresentationRecordingViewCoordinator: ViewCoordinator<TestRoute, BasicViewTransition> {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    init() {
+        super.init(rootViewController: TestViewController(), initialRoute: nil)
+    }
+
+    override func prepareTransition(for route: TestRoute) -> BasicViewTransition {
+        .none()
+    }
+
+    override func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}
+
+@MainActor
+final class PresentationRecordingSceneCoordinator: SceneCoordinator<TestRoute, BasicSceneTransition> {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    init() {
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        super.init(windowController: NSWindowController(window: window), initialRoute: nil)
+    }
+
+    override func prepareTransition(for route: TestRoute) -> BasicSceneTransition {
+        .none()
+    }
+
+    override func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}

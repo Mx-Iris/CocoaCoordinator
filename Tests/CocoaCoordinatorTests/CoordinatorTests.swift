@@ -250,6 +250,90 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(NSApplication.shared.nextResponder === appCoordinator)
     }
 
+    // MARK: Presentation callbacks
+
+    // `presented(from:)` is an optional `@objc` requirement, dispatched through the
+    // Objective-C method table. That is what lets a subclass implementation run at
+    // all: a plain Swift requirement would bind statically at the point the
+    // conformance is declared — on NSViewController itself, or on the generic
+    // coordinator base — and every subclass would silently share that binding.
+    //
+    // These tests deliver the callback the way transitions do, through
+    // `any Presentable`, and assert the subclass actually ran. They also cover the
+    // two registration paths, which differ: AppKit's non-generic classes get `@objc`
+    // inferred for a matching method, while generic classes do not and depend on the
+    // explicitly annotated member on `Coordinator`/`RedirectionRouter`.
+
+    func testViewControllerSubclassReceivesPresentationCallback() {
+        let viewController = PresentationRecordingViewController()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = viewController
+        presentable.presented?(from: contextViewController)
+
+        XCTAssertEqual(viewController.presentationCallbackCount, 1)
+        XCTAssertTrue((viewController.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    func testWindowControllerSubclassReceivesPresentationCallback() {
+        let windowController = PresentationRecordingWindowController()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = windowController
+        presentable.presented?(from: contextViewController)
+
+        XCTAssertEqual(windowController.presentationCallbackCount, 1)
+        XCTAssertTrue((windowController.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    func testViewCoordinatorSubclassReceivesPresentationCallback() {
+        let coordinator = PresentationRecordingViewCoordinator()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = coordinator
+        presentable.presented?(from: contextViewController)
+
+        XCTAssertEqual(coordinator.presentationCallbackCount, 1)
+        XCTAssertTrue((coordinator.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    func testSceneCoordinatorSubclassReceivesPresentationCallback() {
+        let coordinator = PresentationRecordingSceneCoordinator()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = coordinator
+        presentable.presented?(from: contextViewController)
+
+        XCTAssertEqual(coordinator.presentationCallbackCount, 1)
+        XCTAssertTrue((coordinator.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    /// A presentable that implements nothing must be skipped, not crash on a
+    /// missing selector — that is the point of the requirement being optional.
+    func testPresentableWithoutImplementationIsSkipped() {
+        let silentViewController: any Presentable = SilentViewController()
+        silentViewController.presented?(from: TestViewController())
+
+        // NSWindow keeps a marker-only conformance and must survive the same call.
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        let windowPresentable: any Presentable = window
+        windowPresentable.presented?(from: nil)
+    }
+
+    /// End-to-end: a real transition must reach the subclass hook exactly once.
+    func testTransitionDeliversPresentationCallbackToViewControllerSubclass() {
+        let containerViewController = TestViewController()
+        let embeddedViewController = PresentationRecordingViewController()
+
+        BasicViewTransition
+            .embed(embeddedViewController, in: containerViewController)
+            .perform(on: nil, in: containerViewController, with: .default, completion: nil)
+
+        XCTAssertEqual(embeddedViewController.presentationCallbackCount, 1)
+        XCTAssertTrue((embeddedViewController.lastPresentationContext as? NSViewController) === containerViewController)
+    }
+
     // MARK: AppKit enhancements
 
     func testEmbedReplacesAndRemoveEmbeddedCleansUp() {

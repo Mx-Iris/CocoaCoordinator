@@ -40,7 +40,7 @@ extension Transition where ViewController: NSViewController {
                 embeddedViewController.view.topAnchor.constraint(equalTo: containerView.topAnchor),
                 embeddedViewController.view.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
             ])
-            presentable.presented(from: containerViewController)
+            presentable.presented?(from:containerViewController)
             completion?()
         }
     }

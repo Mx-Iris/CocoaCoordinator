@@ -104,6 +104,24 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
     }
 
     ///
+    /// Called whenever the coordinator is shown to the user by a transition, with the
+    /// context it is shown in — another view controller, a window, a coordinator — or
+    /// `nil` when the context cannot be determined. Override to react to it.
+    ///
+    /// - Note:
+    ///     This member must exist here, explicitly annotated, and must not be removed.
+    ///     `Presentable.presented(from:)` is an optional `@objc` requirement, so it is
+    ///     dispatched through the Objective-C method table. Swift infers `@objc` for a
+    ///     subclass method matching such a requirement only on non-generic classes;
+    ///     `Coordinator` is generic, so a subclass implementation would never be
+    ///     registered and would silently never run. Declaring the member here — with
+    ///     the selector the protocol specifies — puts it in the method table once, and
+    ///     subclass `override`s inherit that registration.
+    ///
+    @objc(cocoaCoordinatorPresentedFrom:)
+    open func presented(from presentable: (any Presentable)?) {}
+
+    ///
     /// Menu items and toolbar items whose action lands on this coordinator via the
     /// responder chain are validated here. Defaults to enabling any item whose action
     /// this coordinator responds to. Override to gate items on route state.

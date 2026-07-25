@@ -91,6 +91,19 @@ open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, Vi
         }
         return map(route)
     }
+
+    ///
+    /// Called whenever the router is shown to the user by a transition, with the
+    /// context it is shown in, or `nil` when the context cannot be determined.
+    /// Override to react to it.
+    ///
+    /// - Note:
+    ///     Like `Coordinator.presented(from:)`, this member must exist here: the
+    ///     class is generic, and Swift infers `@objc` for a method matching an
+    ///     optional requirement only on non-generic classes. Declaring it once on
+    ///     the class registers the selector for every subclass override.
+    ///
+    open func presented(from presentable: (any Presentable)?) {}
 }
 
 
