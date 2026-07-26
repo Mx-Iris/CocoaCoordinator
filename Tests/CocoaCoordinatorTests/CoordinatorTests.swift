@@ -303,6 +303,111 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
     }
 
+    // MARK: Container lookup
+
+    func testContainedViewControllerFindsTheOwningViewController() {
+        let owningViewController = TestViewController()
+        let childView = NSView()
+        owningViewController.view.addSubview(childView)
+
+        XCTAssertTrue(childView.containedViewController === owningViewController)
+    }
+
+    /// The responder chain continues past the window into the window controller and
+    /// whatever the library inserted behind it. A view controller found there does not
+    /// contain the view, so the walk must stop at the window.
+    func testContainedViewControllerStopsAtTheWindow() {
+        let bareWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        bareWindow.isReleasedWhenClosed = false
+        let bareWindowController = NSWindowController(window: bareWindow)
+
+        // Stand in for a coordinator sitting behind the window controller, with an
+        // unrelated view controller further back.
+        let unrelatedViewController = TestViewController()
+        bareWindowController.nextResponder = unrelatedViewController
+
+        let orphanView = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        bareWindow.contentView?.addSubview(orphanView)
+
+        XCTAssertNil(orphanView.containedViewController)
+    }
+
+    // MARK: Transition options
+
+    func testTransitionOptionsCarryAnimationOverrides() {
+        let timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        let options = TransitionOptions(animated: true, duration: 0.4, timingFunction: timingFunction)
+
+        XCTAssertTrue(options.animated)
+        XCTAssertEqual(options.duration, 0.4)
+        XCTAssertTrue(options.timingFunction === timingFunction)
+
+        // The defaults must stay as they were, so existing call sites are unaffected.
+        let defaultOptions = TransitionOptions.default
+        XCTAssertTrue(defaultOptions.animated)
+        XCTAssertNil(defaultOptions.duration)
+        XCTAssertNil(defaultOptions.timingFunction)
+    }
+
+    // MARK: Popovers
+
+    /// A popover belongs to the window its anchor lives in. Opening one in a second
+    /// window must not dismiss the first — the previous single app-wide popover did.
+    func testPopoversInDifferentWindowsCoexist() throws {
+        let firstHostViewController = TestViewController()
+        let firstWindow = NSWindow(contentViewController: firstHostViewController)
+        firstWindow.isReleasedWhenClosed = false
+        firstWindow.setFrame(NSRect(x: 0, y: 0, width: 300, height: 300), display: true)
+        firstWindow.orderFrontRegardless()
+        defer { firstWindow.close() }
+
+        let secondHostViewController = TestViewController()
+        let secondWindow = NSWindow(contentViewController: secondHostViewController)
+        secondWindow.isReleasedWhenClosed = false
+        secondWindow.setFrame(NSRect(x: 400, y: 0, width: 300, height: 300), display: true)
+        secondWindow.orderFrontRegardless()
+        defer { secondWindow.close() }
+
+        guard firstWindow.isVisible, secondWindow.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        let firstPopoverContent = TestViewController()
+        AppTransition
+            .popover(firstPopoverContent, relativeTo: firstHostViewController.view.bounds, of: firstHostViewController.view, preferredEdge: .minY)
+            .perform(on: nil, in: nil, with: .default, completion: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        guard firstPopoverContent.view.window != nil else {
+            throw XCTSkip("Popover did not attach; this environment cannot display popovers.")
+        }
+
+        let secondPopoverContent = TestViewController()
+        AppTransition
+            .popover(secondPopoverContent, relativeTo: secondHostViewController.view.bounds, of: secondHostViewController.view, preferredEdge: .minY)
+            .perform(on: nil, in: nil, with: .default, completion: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        XCTAssertNotNil(secondPopoverContent.view.window)
+
+        // Closing animates, so a dismissal would not detach the view immediately.
+        // Poll long enough that a would-be dismissal has certainly landed; only then is
+        // "still attached" evidence that the first popover was left alone.
+        let observationDeadline = Date().addingTimeInterval(1.5)
+        while firstPopoverContent.view.window != nil, Date() < observationDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertNotNil(firstPopoverContent.view.window, "A popover in another window must survive.")
+
+        AppTransition.closePopover().perform(on: nil, in: nil, with: .default, completion: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    }
+
     // MARK: Alerts and panels
 
     /// Sheet timing invariant: presentation is synchronous, so the transition completes

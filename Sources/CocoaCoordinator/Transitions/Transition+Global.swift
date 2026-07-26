@@ -30,25 +30,30 @@ extension Transition {
     }
 
     ///
-    /// Shows the presentable in the application-global popover, positioned by the
-    /// given view rather than by the transition's context.
+    /// Shows the presentable in a popover anchored to the given view, rather than to the
+    /// transition's context.
     ///
-    /// Only one global popover is shown at a time; showing a new one closes the
-    /// previous. Close it explicitly with `.closePopover()`, or implicitly through
-    /// `behavior` (`.transient` closes when the user clicks outside).
+    /// One popover is kept per window: showing another one in the same window replaces
+    /// it, while popovers anchored in *other* windows are left alone — a popover belongs
+    /// to the window its anchor lives in. Close explicitly with `.closePopover()`, or
+    /// implicitly through `behavior` (`.transient` closes when the user clicks outside).
+    ///
+    /// Nothing is shown if the positioning view is not in a window.
     ///
     public static func popover(_ presentable: any ViewPresentable, relativeTo positioningRect: NSRect, of positioningView: NSView, preferredEdge: NSRectEdge, behavior: NSPopover.Behavior = .transient) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
-            GlobalPopover.shared.show(viewController: presentable.viewController, relativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
+            PopoverRegistry.shared.show(viewController: presentable.viewController, relativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
             presentable.presented?(from: nil)
             completion?()
         }
     }
 
-    /// Closes the application-global popover if it is shown.
+    /// Closes every popover opened by `.popover(_:relativeTo:of:preferredEdge:behavior:)`,
+    /// across all windows. This transition is context-free, so it cannot narrow the scope
+    /// to one window on its own.
     public static func closePopover() -> Self {
         Self(presentables: []) { _, _, _, completion in
-            GlobalPopover.shared.close()
+            PopoverRegistry.shared.closeAll()
             completion?()
         }
     }

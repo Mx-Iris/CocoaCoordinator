@@ -140,6 +140,43 @@ extension Transition where WindowController: NSWindowController {
     }
 
     ///
+    /// Brings the presentable's window to the front of the tab group it belongs to.
+    ///
+    /// Does nothing if that window is not currently tabbed.
+    ///
+    public static func selectTabbedWindow(_ presentable: any WindowPresentable) -> Self {
+        Self(presentables: []) { _, _, _, completion in
+            guard let targetWindow = presentable.windowController.windowIfLoaded,
+                  let tabGroup = targetWindow.tabGroup
+            else {
+                logger.warning("selectTabbedWindow transition performed on a window that is not in a tab group.")
+                completion?()
+                return
+            }
+            tabGroup.selectedWindow = targetWindow
+            completion?()
+        }
+    }
+
+    ///
+    /// Pulls the context window out of its tab group, leaving it standalone.
+    ///
+    /// Does nothing if the window is not currently tabbed.
+    ///
+    public static func removeFromTabGroup() -> Self {
+        Self(presentables: []) { windowController, _, _, completion in
+            guard let contextWindow = windowController?.windowIfLoaded,
+                  let tabGroup = contextWindow.tabGroup
+            else {
+                completion?()
+                return
+            }
+            tabGroup.removeWindow(contextWindow)
+            completion?()
+        }
+    }
+
+    ///
     /// Presents an alert as a sheet on the context window.
     ///
     /// Timing matches the other sheet transitions: presentation is synchronous, so the

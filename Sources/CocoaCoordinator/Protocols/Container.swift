@@ -41,13 +41,25 @@ extension NSView: Container {
 }
 
 extension NSView {
+    ///
+    /// Walks the responder chain looking for the view controller that contains this view.
+    ///
+    /// The walk stops at the window on purpose. Past that point the chain continues into
+    /// the window controller and whatever sits behind it — a coordinator, and possibly a
+    /// view controller further back — none of which *contain* this view. Returning one of
+    /// those would embed content into an unrelated container.
+    ///
     private func viewController(for responder: NSResponder) -> NSViewController? {
         if let viewController = responder as? NSViewController {
             return viewController
         }
 
-        if let nextResponser = responder.nextResponder {
-            return viewController(for: nextResponser)
+        if responder is NSWindow {
+            return nil
+        }
+
+        if let nextResponder = responder.nextResponder {
+            return viewController(for: nextResponder)
         }
 
         return nil

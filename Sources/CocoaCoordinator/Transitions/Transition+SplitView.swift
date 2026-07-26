@@ -106,7 +106,8 @@ extension Transition where ViewController: NSSplitViewController {
             }
             let splitViewItem = splitViewController.splitViewItems[itemIndex]
             if options.animated {
-                NSAnimationContext.runAnimationGroup({ _ in
+                NSAnimationContext.runAnimationGroup({ animationContext in
+                    options.applyAnimationOverrides(to: animationContext)
                     splitViewItem.animator().isCollapsed = collapsed
                 }, completionHandler: {
                     completion?()
