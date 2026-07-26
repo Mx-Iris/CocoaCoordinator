@@ -303,6 +303,57 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
     }
 
+    // MARK: Alerts and panels
+
+    /// Sheet timing invariant: presentation is synchronous, so the transition completes
+    /// right away, and the button response arrives separately via `onEnd` on dismissal.
+    func testAlertSheetCompletesImmediatelyAndReportsResponseOnDismissal() throws {
+        let parentWindow = NSWindow(contentViewController: TestViewController())
+        parentWindow.isReleasedWhenClosed = false
+        let parentWindowController = NSWindowController(window: parentWindow)
+        parentWindow.orderFrontRegardless()
+        defer { parentWindow.close() }
+        guard parentWindow.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        let alert = NSAlert()
+        alert.messageText = "Discard changes?"
+
+        var completed = false
+        var reportedResponse: NSApplication.ModalResponse?
+        BasicSceneTransition
+            .beginSheet(alert, onEnd: { reportedResponse = $0 })
+            .perform(on: parentWindowController, in: nil, with: .default) { completed = true }
+
+        XCTAssertTrue(completed)
+        XCTAssertNil(reportedResponse, "The response must not be known until the alert is dismissed.")
+
+        guard let attachedSheet = parentWindow.attachedSheet else {
+            throw XCTSkip("Alert sheet did not attach in this environment.")
+        }
+        parentWindow.endSheet(attachedSheet, returnCode: .alertSecondButtonReturn)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        XCTAssertEqual(reportedResponse, .alertSecondButtonReturn)
+    }
+
+    /// Completion discipline: without a window to attach to there is nothing to show,
+    /// but the completion must still fire exactly once or a `.multiple` chain stalls.
+    func testAlertAndPanelSheetsStillCompleteWithoutAWindowContext() {
+        var alertCompletionCount = 0
+        BasicSceneTransition
+            .beginSheet(NSAlert())
+            .perform(on: nil, in: nil, with: .default) { alertCompletionCount += 1 }
+        XCTAssertEqual(alertCompletionCount, 1)
+
+        var panelCompletionCount = 0
+        BasicSceneTransition
+            .beginSheet(NSSavePanel())
+            .perform(on: nil, in: nil, with: .default) { panelCompletionCount += 1 }
+        XCTAssertEqual(panelCompletionCount, 1)
+    }
+
     // MARK: AppKit semantics corrections
 
     /// AppKit allows several simultaneous presentations, so `presentedViewControllers`

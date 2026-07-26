@@ -18,7 +18,7 @@ extension Transition where WindowController: NSWindowController {
             }
             windowController.contentViewController = presentable.viewController
             windowController.showWindow(nil)
-            presentable.presented?(from:windowController)
+            presentable.presented?(from: windowController)
             completion?()
         }
     }
@@ -89,7 +89,7 @@ extension Transition where WindowController: NSWindowController {
                 return
             }
             hostWindow.addTabbedWindow(newWindow, ordered: orderingMode)
-            presentable.presented?(from:windowController)
+            presentable.presented?(from: windowController)
             completion?()
         }
     }
@@ -115,7 +115,7 @@ extension Transition where WindowController: NSWindowController {
                     sheetEndHandler?(modalResponse)
                 }
             }
-            presentable.presented?(from:windowController)
+            presentable.presented?(from: windowController)
             completion?()
         }
     }
@@ -134,7 +134,53 @@ extension Transition where WindowController: NSWindowController {
                     sheetEndHandler?(modalResponse)
                 }
             }
-            presentable.presented?(from:windowController)
+            presentable.presented?(from: windowController)
+            completion?()
+        }
+    }
+
+    ///
+    /// Presents an alert as a sheet on the context window.
+    ///
+    /// Timing matches the other sheet transitions: presentation is synchronous, so the
+    /// transition completion fires immediately, while `onEnd` receives the button
+    /// response when the user dismisses the alert. Use `runModal(_:onEnd:)` instead when
+    /// the flow must not continue until the alert is answered.
+    ///
+    public static func beginSheet(_ alert: NSAlert, onEnd alertEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
+        Self(presentables: []) { windowController, _, _, completion in
+            guard let parentWindow = windowController?.window else {
+                logger.warning("beginSheet(NSAlert) transition performed without a window context.")
+                completion?()
+                return
+            }
+            alert.beginSheetModal(for: parentWindow) { modalResponse in
+                MainActor.assumeIsolated {
+                    alertEndHandler?(modalResponse)
+                }
+            }
+            completion?()
+        }
+    }
+
+    ///
+    /// Presents a save or open panel as a sheet on the context window.
+    ///
+    /// `NSOpenPanel` is an `NSSavePanel`, so this covers both. Read `url`/`urls` off the
+    /// panel you passed in once `onEnd` reports `.OK`.
+    ///
+    public static func beginSheet(_ savePanel: NSSavePanel, onEnd panelEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
+        Self(presentables: []) { windowController, _, _, completion in
+            guard let parentWindow = windowController?.window else {
+                logger.warning("beginSheet(NSSavePanel) transition performed without a window context.")
+                completion?()
+                return
+            }
+            savePanel.beginSheetModal(for: parentWindow) { modalResponse in
+                MainActor.assumeIsolated {
+                    panelEndHandler?(modalResponse)
+                }
+            }
             completion?()
         }
     }

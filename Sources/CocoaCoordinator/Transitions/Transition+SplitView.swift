@@ -18,7 +18,7 @@ extension Transition where ViewController: NSSplitViewController {
                 return
             }
             splitViewController.splitViewItems = presentables.map { NSSplitViewItem(viewController: $0.viewController) }
-            presentables.forEach { $0.presented?(from:splitViewController) }
+            presentables.forEach { $0.presented?(from: splitViewController) }
             completion?()
         }
     }
@@ -34,7 +34,7 @@ extension Transition where ViewController: NSSplitViewController {
                 .init(viewController: content.viewController),
                 .init(inspectorWithViewController: inspector.viewController),
             ]
-            [sidebar, content, inspector].forEach { $0.presented?(from:splitViewController) }
+            [sidebar, content, inspector].forEach { $0.presented?(from: splitViewController) }
             completion?()
         }
     }
@@ -51,7 +51,7 @@ extension Transition where ViewController: NSSplitViewController {
                 .init(viewController: editor.viewController),
                 .init(inspectorWithViewController: inspector.viewController),
             ]
-            [sidebar, contentList, editor, inspector].forEach { $0.presented?(from:splitViewController) }
+            [sidebar, contentList, editor, inspector].forEach { $0.presented?(from: splitViewController) }
             completion?()
         }
     }
@@ -139,7 +139,7 @@ extension Transition where ViewController: NSSplitViewController {
                 splitViewItem = NSSplitViewItem(inspectorWithViewController: presentable.viewController)
             }
             splitViewController.insertSplitViewItem(splitViewItem, at: itemIndex)
-            presentable.presented?(from:splitViewController)
+            presentable.presented?(from: splitViewController)
             completion?()
         }
     }

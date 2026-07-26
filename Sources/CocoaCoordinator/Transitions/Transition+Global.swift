@@ -16,7 +16,7 @@ extension Transition {
     public static func beginModal(_ presentable: any ViewPresentable) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
             ModalWindowManager.shared.beginModalSession(for: presentable.viewController)
-            presentable.presented?(from:nil)
+            presentable.presented?(from: nil)
             completion?()
         }
     }
@@ -40,7 +40,7 @@ extension Transition {
     public static func popover(_ presentable: any ViewPresentable, relativeTo positioningRect: NSRect, of positioningView: NSView, preferredEdge: NSRectEdge, behavior: NSPopover.Behavior = .transient) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
             GlobalPopover.shared.show(viewController: presentable.viewController, relativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
-            presentable.presented?(from:nil)
+            presentable.presented?(from: nil)
             completion?()
         }
     }
@@ -65,7 +65,7 @@ extension Transition {
     ///
     public static func runModal(_ presentable: any ViewPresentable, onEnd modalEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
-            presentable.presented?(from:nil)
+            presentable.presented?(from: nil)
             let modalResponse = ModalWindowManager.shared.runModal(for: presentable.viewController)
             modalEndHandler?(modalResponse)
             completion?()
@@ -81,9 +81,44 @@ extension Transition {
                 completion?()
                 return
             }
-            presentable.presented?(from:nil)
+            presentable.presented?(from: nil)
             let modalResponse = ModalWindowManager.shared.runModal(for: modalWindow)
             modalEndHandler?(modalResponse)
+            completion?()
+        }
+    }
+
+    ///
+    /// Runs an alert as an application-modal dialog, blocking until it is dismissed.
+    ///
+    /// Unlike `beginSheet(_ alert:onEnd:)`, this blocks inside the transition: the
+    /// completion — and any subsequent step in a `.multiple` chain — fires only after
+    /// the alert closes, with `onEnd` receiving the button response first. That makes it
+    /// the right choice for a confirmation that must gate what follows.
+    ///
+    /// Note that an alert run this way is not attached to any window; prefer the sheet
+    /// variant when the question belongs to a specific window.
+    ///
+    public static func runModal(_ alert: NSAlert, onEnd alertEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
+        Self(presentables: []) { _, _, _, completion in
+            let modalResponse = alert.runModal()
+            alertEndHandler?(modalResponse)
+            completion?()
+        }
+    }
+
+    ///
+    /// Runs a save or open panel as an application-modal dialog, blocking until it is
+    /// dismissed. `NSOpenPanel` is an `NSSavePanel`, so this covers both.
+    ///
+    /// Read `url`/`urls` off the panel you passed in once `onEnd` reports `.OK`; the
+    /// transition completion fires after that, so a `.multiple` chain can act on the
+    /// selection in its next step.
+    ///
+    public static func runModal(_ savePanel: NSSavePanel, onEnd panelEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
+        Self(presentables: []) { _, _, _, completion in
+            let modalResponse = savePanel.runModal()
+            panelEndHandler?(modalResponse)
             completion?()
         }
     }
