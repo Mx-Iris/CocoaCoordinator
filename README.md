@@ -50,6 +50,7 @@ router.trigger(.settings)
 
 - Every transition completion fires exactly once on every path; violations are caught by an internal guard (assertion in DEBUG).
 - Child coordinators contained in a transition's presentables are added automatically and pruned automatically once their views/windows leave the screen. Routing to a coordinator that conforms to `Presentable` includes that coordinator in the routed transition automatically.
+- A `SceneCoordinator` detaches itself as soon as its window closes, rather than waiting for the next transition to notice. Override `rootWindowWillClose()` to opt out.
 - `TransitionOptions(animated:)` is honored wherever AppKit allows animation control.
 
 ### Presentation callbacks

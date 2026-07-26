@@ -250,6 +250,59 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(NSApplication.shared.nextResponder === appCoordinator)
     }
 
+    // MARK: Window-close pruning
+
+    /// Closing a window must prune its coordinator immediately. Before this, the
+    /// coordinator stayed in `children` until some later transition happened to run
+    /// the completion-time pruning — which never comes in an app that is now idle.
+    func testSceneCoordinatorIsPrunedWhenItsWindowCloses() throws {
+        let parentCoordinator = TestViewCoordinator()
+        let sceneCoordinator = TestSceneCoordinator()
+        parentCoordinator.addChild(sceneCoordinator)
+
+        guard let window = sceneCoordinator.windowController.window else {
+            return XCTFail("Test scene coordinator should have a loaded window.")
+        }
+        window.orderFrontRegardless()
+        defer { window.close() }
+        guard window.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        // Attached while on screen, with no transition running.
+        XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
+
+        window.close()
+        // Pruning is deferred one main-actor turn past the close notification.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        XCTAssertTrue(parentCoordinator.children.isEmpty)
+    }
+
+    /// The observer listens to every window's close notification, so it must match on
+    /// identity — an unrelated window closing must not detach this coordinator.
+    func testUnrelatedWindowClosingDoesNotPruneSceneCoordinator() throws {
+        let parentCoordinator = TestViewCoordinator()
+        let sceneCoordinator = TestSceneCoordinator()
+        parentCoordinator.addChild(sceneCoordinator)
+
+        guard let window = sceneCoordinator.windowController.window else {
+            return XCTFail("Test scene coordinator should have a loaded window.")
+        }
+        window.orderFrontRegardless()
+        defer { window.close() }
+        guard window.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        let unrelatedWindow = NSWindow(contentViewController: TestViewController())
+        unrelatedWindow.isReleasedWhenClosed = false
+        unrelatedWindow.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
+    }
+
     // MARK: AppKit semantics corrections
 
     /// AppKit allows several simultaneous presentations, so `presentedViewControllers`
