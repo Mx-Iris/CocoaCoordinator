@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 窗口状态恢复</title>
+<title>0001 - 窗口状态恢复</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,21 +160,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 窗口状态恢复</h1>
+  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">0001</span></p>
+  <h1><span class="proposal-number">0001</span> 窗口状态恢复</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-11-30</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>创建日期</dt><dd>2026-11-30</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-scene-state-restoration.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0001-scene-state-restoration.md</code></dd></div>
   </dl>
   <dl class="meta">
     <div><dt>所属愿景</dt><dd>无</dd></div>
     <div><dt>关联提案</dt><dd>无。前置设计见 <a href="../StateRestorationAndDocumentPlan.md"><code>StateRestorationAndDocumentPlan.md</code></a> 第一节，本提案取代其中「状态恢复」部分的方案</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/scene-state-restoration</code></dd></div>
-    <div><dt>配套文档</dt><dd>待定 —— 落地时登记实现说明 / 使用指南的链接</dd></div>
+    <div><dt>配套文档</dt><dd>使用指南见 <a href="../../README.md"><code>README.md</code></a>「State Restoration」一节；不另写实现说明，维护约束在 <a href="../../CLAUDE.md"><code>CLAUDE.md</code></a> 的不变量里</dd></div>
   </dl>
 </header>
 
@@ -791,7 +791,7 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
         <li>行为：<code>testRestoredSceneIsPrunableAfterRestorationFinishes</code></li>
         <li>另加：<code>testSceneRestoredAfterRestorationFinishedIsNotHeld</code></li>
       </ul></li>
-    <li><strong>端到端手测</strong>（待用户在本机运行，一次性的最小 App，不进仓库）
+    <li><strong>端到端手测</strong>（未做，转为后续项；要用户在本机用一次性的最小 App 运行，不进仓库）
       <ul>
         <li>行为：Command-Q 退出再启动，窗口位置、大小与 <code>restorationRoute</code> 指向的内容都恢复。</li>
         <li>行为：确认 <code>encodeRestorableState(with:backgroundQueue:)</code> 路径也会经过 hook；不经过就在 hook 里补覆写这个变体。</li>
@@ -812,6 +812,7 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
 <section id="followups">
   <h2>后续项</h2>
   <ul>
+    <li><strong>端到端手测（落地步骤第 5 步）。</strong> 单元测试覆盖不到真实的退出与重启，三件事要在一次性的最小 App 里 Command-Q 后重启来确认：窗口位置、大小与 <code>restorationRoute</code> 指向的内容都恢复；<code>encodeRestorableState(with:backgroundQueue:)</code> 路径也经过 hook（不经过就在 hook 里补覆写这个变体）；恢复出的窗口在保留标记清除前已经上屏。</li>
     <li><strong>FrameworkToolbox 的 KVO 检测漏掉 Swift 类。</strong> <code>DynamicSubclass.classNameSuggestsKVO</code> 只认以 <code>NSKVONotifying_</code> 开头的类名（0.21.0，<code>DynamicSubclass.swift:911</code>），而 Swift 类的 KVO 子类叫 <code>..NSKVONotifying_&lt;Module&gt;.&lt;Type&gt;</code>，于是它会把动态子类装到 KVO 子类上面。本库自己的检查已经改成「含有」，不受影响；上游要在 FrameworkToolbox 里修。</li>
   </ul>
 </section>
@@ -819,7 +820,7 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>10 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>11 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -835,6 +836,7 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
           <tr><td class="numeric">2026-11-30</td><td>第 3 步完成</td><td>新增一条提案没写的行为：构造闭包返回的 scene 没设 <code>restorationIdentifier</code> 时，库替它设成注册时的 identifier，否则恢复出的窗口下次重启就不再可恢复；提案「详细设计」里的调用点示例同步去掉了闭包里重复设置 identifier 的那一行</td></tr>
           <tr><td class="numeric">2026-11-30</td><td>第 4 步完成</td><td>按方案实现；先写的「恢复结束前不被移除」测试在实现前确实失败。恢复流程结束后才恢复出的 scene 不再标记，避免永远不被移除</td></tr>
           <tr><td class="numeric">2026-11-30</td><td>实现完成，待用户看过后收尾</td><td>第 1–4、6 步完成；不带 trait 47 条、带 trait 68 条测试全部通过。第 5 步端到端手测要在真实 App 里 Command-Q 后重启，等用户在本机做。文档判断：调用方契约写进了 README「State Restoration」一节，维护约束（存档里的类名与 key 不能改、KVO 先后、恢复期间的保留时机）写进了 CLAUDE.md 的不变量与代码注释，暂不另写实现说明，收尾时再确认；没有新术语</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>Implemented</td><td>合进 <code>main</code>，编号 0001。第 5 步端到端手测没做，转为后续项。文档判断：不另写实现说明——维护约束已在 CLAUDE.md 的不变量与代码注释里，设计与取舍由本提案的「详细设计」记录，使用指南是 README 的「State Restoration」一节，已登记到「配套文档」；没有新术语，restoration identifier、restoration route 沿用 AppKit 的说法</td></tr>
         </tbody>
       </table>
       </div>

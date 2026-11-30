@@ -6,4 +6,4 @@
 
 | # | 标题 | 状态 |
 |---|------|------|
-| draft | [窗口状态恢复](draft-scene-state-restoration.md) | In Progress |
+| 0001 | [窗口状态恢复](0001-scene-state-restoration.md) | Implemented |

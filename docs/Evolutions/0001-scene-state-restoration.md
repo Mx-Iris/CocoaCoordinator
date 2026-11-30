@@ -1,13 +1,13 @@
-# Draft - 窗口状态恢复
+# 0001 - 窗口状态恢复
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-11-30
 - **最后更新**: 2026-11-30
 - **所属愿景**: 无
 - **关联提案**: 无。前置设计见 [`StateRestorationAndDocumentPlan.md`](../StateRestorationAndDocumentPlan.md) 第一节，本提案取代其中「状态恢复」部分的方案
 - **实现分支 / PR**: `feature/scene-state-restoration`
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 使用指南见 [`README.md`](../../README.md)「State Restoration」一节；不另写实现说明，维护约束在 [`CLAUDE.md`](../../CLAUDE.md) 的不变量里
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -446,7 +446,7 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
    - 行为：`testRestoredSceneSurvivesPruningBeforeRestorationFinishes`
    - 行为：`testRestoredSceneIsPrunableAfterRestorationFinishes`
    - 另加：`testSceneRestoredAfterRestorationFinishedIsNotHeld`
-5. **端到端手测**（待用户在本机运行，一次性的最小 App，不进仓库）
+5. **端到端手测**（未做，转为后续项；要用户在本机用一次性的最小 App 运行，不进仓库）
    - 行为：Command-Q 退出再启动，窗口位置、大小与 `restorationRoute` 指向的内容都恢复。
    - 行为：确认 `encodeRestorableState(with:backgroundQueue:)` 路径也会经过 hook；不经过就在 hook 里补覆写这个变体。
    - 行为：确认恢复出的窗口在标记清除前已经上屏，没有被移除。
@@ -460,6 +460,7 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 
 ## 后续项
 
+- **端到端手测（落地步骤第 5 步）。** 单元测试覆盖不到真实的退出与重启，三件事要在一次性的最小 App 里 Command-Q 后重启来确认：窗口位置、大小与 `restorationRoute` 指向的内容都恢复；`encodeRestorableState(with:backgroundQueue:)` 路径也经过 hook（不经过就在 hook 里补覆写这个变体）；恢复出的窗口在保留标记清除前已经上屏。
 - **FrameworkToolbox 的 KVO 检测漏掉 Swift 类。** `DynamicSubclass.classNameSuggestsKVO` 只认以 `NSKVONotifying_` 开头的类名（0.21.0，`DynamicSubclass.swift:911`），而 Swift 类的 KVO 子类叫 `..NSKVONotifying_<Module>.<Type>`，于是它会把动态子类装到 KVO 子类上面。本库自己的检查已经改成「含有」，不受影响；上游要在 FrameworkToolbox 里修。
 
 ## 决策日志
@@ -476,3 +477,4 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 | 2026-11-30 | 第 3 步完成 | 新增一条提案没写的行为：构造闭包返回的 scene 没设 `restorationIdentifier` 时，库替它设成注册时的 identifier，否则恢复出的窗口下次重启就不再可恢复；提案「详细设计」里的调用点示例同步去掉了闭包里重复设置 identifier 的那一行 |
 | 2026-11-30 | 第 4 步完成 | 按方案实现；先写的「恢复结束前不被移除」测试在实现前确实失败。恢复流程结束后才恢复出的 scene 不再标记，避免永远不被移除 |
 | 2026-11-30 | 实现完成，待用户看过后收尾 | 第 1–4、6 步完成；不带 trait 47 条、带 trait 68 条测试全部通过。第 5 步端到端手测要在真实 App 里 Command-Q 后重启，等用户在本机做。文档判断：调用方契约写进了 README「State Restoration」一节，维护约束（存档里的类名与 key 不能改、KVO 先后、恢复期间的保留时机）写进了 CLAUDE.md 的不变量与代码注释，暂不另写实现说明，收尾时再确认；没有新术语 |
+| 2026-11-30 | Implemented | 合进 `main`，编号 0001。第 5 步端到端手测没做，转为后续项。文档判断：不另写实现说明——维护约束已在 CLAUDE.md 的不变量与代码注释里，设计与取舍由本提案的「详细设计」记录，使用指南是 README 的「State Restoration」一节，已登记到「配套文档」；没有新术语，restoration identifier、restoration route 沿用 AppKit 的说法 |
