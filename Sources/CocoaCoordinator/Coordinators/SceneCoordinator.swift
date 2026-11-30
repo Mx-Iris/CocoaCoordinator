@@ -11,6 +11,49 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
 
     private var rootWindowCloseObserver: (any NSObjectProtocol)?
 
+    #if StateRestoration
+    ///
+    /// Identifies the scene's window to AppKit state restoration.
+    ///
+    /// Setting it makes the root window restorable: it becomes the window's
+    /// `identifier`, the window's restoration class is pointed at the library, and the
+    /// scene's `restorationRoute` is saved with the window's restorable state. Register
+    /// the same identifier with
+    /// `AppCoordinator.registerSceneRestoration(_:routeType:makeScene:)` so the scene
+    /// can be rebuilt on relaunch. Setting it to `nil` turns restoration off again.
+    ///
+    /// - Note:
+    ///     Setting it loads the root window if it is not loaded yet. Set it before
+    ///     anything starts key-value observing the root window controller: the route
+    ///     is saved by swapping the controller's class at run time, which an instance
+    ///     already carrying a KVO subclass cannot take, so such a scene restores its
+    ///     window but not its route.
+    ///
+    public var restorationIdentifier: NSUserInterfaceItemIdentifier? {
+        didSet {
+            guard restorationIdentifier != oldValue else { return }
+            updateRestorationConfiguration()
+        }
+    }
+
+    ///
+    /// The route that rebuilds the window's current content when the app relaunches.
+    ///
+    /// Return the route that leads to the current state, not the route that ran last:
+    /// routes are commands, and the last one may have been a dismissal or a sheet.
+    /// `nil`, the default, restores only the window itself, and its content comes from
+    /// the route the registered closure passes to the initializer. Saved only when
+    /// `Route` conforms to `Codable` and `restorationIdentifier` is set.
+    ///
+    /// AppKit saves restorable state when it is invalidated. The scene invalidates it
+    /// after every transition; when state outside the routes changes what this
+    /// property returns, call `rootWindowController.invalidateRestorableState()`.
+    ///
+    open var restorationRoute: Route? { nil }
+
+    private var isRestorationEncodingInstalled = false
+    #endif
+
     public init(windowController: Transition.WindowController, initialRoute: Route?) {
         self.rootWindowController = windowController
         super.init(initialRoute: initialRoute)
@@ -33,6 +76,9 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
         addChildren(of: transition)
         transition.perform(on: rootWindowController, in: rootWindowController.contentViewController as? Transition.ViewController, with: options) { [weak self] in
             self?.removeChildrenIfNeeded()
+            #if StateRestoration
+            self?.invalidateRestorationStateIfNeeded()
+            #endif
             completion?()
         }
     }
@@ -96,6 +142,12 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
         if let rootWindowCloseObserver {
             NotificationCenter.default.removeObserver(rootWindowCloseObserver)
         }
+        #if StateRestoration
+        if isRestorationEncodingInstalled {
+            SceneRestorationEncodingSource.detach(from: rootWindowController)
+            SceneRestorationEncodingHook.uninstall(from: rootWindowController)
+        }
+        #endif
     }
 
     ///
@@ -113,3 +165,55 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
         }
     }
 }
+
+#if StateRestoration
+extension SceneCoordinator {
+    private func updateRestorationConfiguration() {
+        let window = rootWindowController.window
+        if let restorationIdentifier {
+            window?.identifier = restorationIdentifier
+            window?.restorationClass = SceneRestorationHandler.self
+            window?.isRestorable = true
+            installRestorationEncodingIfNeeded()
+        } else {
+            window?.restorationClass = nil
+            window?.isRestorable = false
+            uninstallRestorationEncodingIfNeeded()
+        }
+    }
+
+    private func installRestorationEncodingIfNeeded() {
+        guard !isRestorationEncodingInstalled else { return }
+        guard !SceneRestorationEncodingHook.isObservedByKeyValueObserving(rootWindowController) else {
+            logger.fault("\(String(describing: type(of: self)), privacy: .public): the root window controller is already key-value observed, so its restoration route will not be saved. Set restorationIdentifier before observing the window controller.")
+            return
+        }
+        SceneRestorationEncodingSource.attach(to: rootWindowController) { [weak self] in
+            self?.encodedRestorationRoute()
+        }
+        SceneRestorationEncodingHook.install(on: rootWindowController)
+        isRestorationEncodingInstalled = true
+    }
+
+    private func uninstallRestorationEncodingIfNeeded() {
+        guard isRestorationEncodingInstalled else { return }
+        SceneRestorationEncodingSource.detach(from: rootWindowController)
+        SceneRestorationEncodingHook.uninstall(from: rootWindowController)
+        isRestorationEncodingInstalled = false
+    }
+
+    private func encodedRestorationRoute() -> Data? {
+        guard let restorationRoute else { return nil }
+        guard let encodableRoute = restorationRoute as? any Encodable else {
+            logger.fault("\(String(describing: type(of: self)), privacy: .public) returned a restorationRoute, but \(String(describing: Route.self), privacy: .public) does not conform to Encodable; the route is not saved.")
+            return nil
+        }
+        return SceneRestorationCoding.encodedRoute(encodableRoute)
+    }
+
+    private func invalidateRestorationStateIfNeeded() {
+        guard restorationIdentifier != nil else { return }
+        rootWindowController.invalidateRestorableState()
+    }
+}
+#endif

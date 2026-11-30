@@ -110,7 +110,7 @@ AppKit 的窗口恢复要求每个窗口做四件事：设 `identifier`、设 `r
 | `Sources/CocoaCoordinator/Coordinators/SceneCoordinator.swift` · `SceneCoordinator` | 修改 | internal 标记 `isAwaitingRestorationCompletion`，恢复流程结束后的下一个主线程轮次清除 | 窗口上屏前不被移除 | 4 |
 | `Sources/CocoaCoordinator/Coordinators/Coordinator.swift` · `canBeRemovedAsChild()` | 修改 | 带标记的 scene 返回 `false` | 同上 | 4 |
 | `Tests/CocoaCoordinatorTests/SceneRestorationTests.swift` | 新增 | 编码、恢复、注册表、等待上屏的测试（`NSKeyedArchiver` 充当 coder，无需上屏）；整文件包在 `#if StateRestoration` 里 | 锁住行为；trait 关闭时测试 target 照常编译 | 2–4 |
-| `Tests/CocoaCoordinatorTests/TestSupport.swift` | 修改 | 可编码的测试 route、可恢复的测试 scene | 测试替身 | 2 |
+| `Tests/CocoaCoordinatorTests/SceneRestorationTests.swift`（测试替身） | 新增 | 可编码的测试 route、记录调用的窗口控制器、可恢复的测试 scene；放在这个文件里而不是 `TestSupport.swift`，跟着它一起受 trait 判断 | 测试替身 | 2 |
 | `Sources/CocoaCoordinator/Restoration/*.swift`、`SceneCoordinator.swift`、`AppCoordinator.swift`、`Coordinator.swift` 中的新增部分 | 修改 | 整文件或新增成员包在 `#if StateRestoration` 里 | trait 关闭时不编译 | 2–4 |
 | `README.md` | 修改 | 新增「State restoration」一节，含开启 trait 的写法（SwiftPM 与 Xcode 26.4 面板） | 使用方需要知道怎么接 | 6 |
 | `CLAUDE.md` | 修改 | 构建命令补 `--traits StateRestoration` 的变体；架构与不变量：restoration class 的 Objective-C 类名不得改、hook 必须在 KVO 之前装、注册必须早于 AppKit 恢复窗口、恢复代码一律留在 trait 判断里 | 维护时会踩 | 6 |
@@ -329,7 +329,7 @@ struct SceneRestorationEncodingHook {
 - **scene 怎么被找到**：`restorationIdentifier` 的 `didSet` 用 `objc_setAssociatedObject` 在窗口控制器上挂一个盒子，里面是弱引用 scene 的编码闭包 `@MainActor () -> Data?`。scene 是泛型类，闭包把类型擦掉。
 - **编码**：`restorationRoute` 为 `nil`，或 `Route` 不遵守 `Encodable`（`as? any Encodable` 判断），就什么都不写。
 - **装与卸**：只给设了 `restorationIdentifier` 的 scene 装；改成 `nil` 或 scene 释放时卸。`install` / `uninstall` 是引用计数的，同一个窗口控制器被两个 scene 用时不会提前恢复 isa。
-- **KVO**：装之前看 `object_getClass(windowController)` 的类名，以 `NSKVONotifying_` 开头就不装，打一条 fault 日志（窗口本身仍会恢复，只是不存 route），不触发 DynamicSubclass 的 `assertionFailure`。
+- **KVO**：装之前看 `object_getClass(windowController)` 的类名，含有 `NSKVONotifying_` 就不装，打一条 fault 日志（窗口本身仍会恢复，只是不存 route）。必须是「含有」而不是「以它开头」：Swift 类被 KVO 观察后，运行时类名是 `..NSKVONotifying_<Module>.<Type>`。
 - **主线程**：AppKit 在主线程调这个方法；hook 方法不能标 `@MainActor`，所以在方法体里用 `MainActor.assumeIsolated`。
 
 ### 窗口配置
@@ -427,7 +427,7 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
    - 行为：确认 tools 版本 6.1 加 `swiftLanguageModes: [.v5]` 后语言模式没变（没有新增 Swift 6 并发错误）。
    - 行为：确认开不开 trait 不会让本仓库的 `Package.resolved` 来回变化；会变就在 CLAUDE.md 里写明以哪种为准。
    - 结果：不带 trait 时只拉取 RxSwift，47 条测试通过，没有新的 Swift 6 诊断；带 trait 时多拉取 FrameworkToolbox 与 swift-syntax，`Package.resolved` 多出这两条，之后不带 trait 再解析也不会删掉它们，所以提交带 trait 的完整版本。
-2. **编码** —— `SceneRestorationCoding`、`SceneRestorationEncodingHook`、`SceneCoordinator` 的 `restorationIdentifier` / `restorationRoute` / 标记过期、`TestSupport.swift`
+2. **编码**（已完成） —— `SceneRestorationCoding`、`SceneRestorationEncodingHook`、`SceneCoordinator` 的 `restorationIdentifier` / `restorationRoute` / 标记过期；测试替身放在 `SceneRestorationTests.swift` 里
    - 行为：`testSettingRestorationIdentifierConfiguresWindowForRestoration`
    - 行为：`testEncodingStoresRestorationRouteInCoder`
    - 行为：`testEncodingStillCallsWindowControllerOwnOverride`
@@ -435,6 +435,7 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
    - 行为：`testHookIsSkippedForKVOObservedWindowController`
    - 行为：`testClearingRestorationIdentifierUninstallsHook`
    - 行为：`testTransitionCompletionInvalidatesRestorableState`
+   - 另加：`testScenesWithoutRestorationIdentifierLeaveWindowControllerAlone`、`testReleasingSceneUninstallsHook`、`testTransitionWithoutRestorationIdentifierDoesNotInvalidate`
 3. **恢复入口与注册表** —— `SceneRestorationRegistry`、`SceneRestorationHandler`、`AppCoordinator.registerSceneRestoration`
    - 行为：`testRestoreRebuildsSceneWithDecodedRoute`
    - 行为：`testRestoreAddsSceneAsAppCoordinatorChild`
@@ -456,6 +457,10 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 - **要不要配套专题文章** —— 预计要一份实现说明，记录 hook 与 KVO 的先后约束、restoration class 名字的稳定性、等待上屏的时机，这些从代码上看不出来。
 - **有没有引入新术语** —— 预计没有：restoration identifier、restoration route 沿用 AppKit / UIKit 的说法。
 
+## 后续项
+
+- **FrameworkToolbox 的 KVO 检测漏掉 Swift 类。** `DynamicSubclass.classNameSuggestsKVO` 只认以 `NSKVONotifying_` 开头的类名（0.21.0，`DynamicSubclass.swift:911`），而 Swift 类的 KVO 子类叫 `..NSKVONotifying_<Module>.<Type>`，于是它会把动态子类装到 KVO 子类上面。本库自己的检查已经改成「含有」，不受影响；上游要在 FrameworkToolbox 里修。
+
 ## 决策日志
 
 | 日期 | 变更 | 说明 |
@@ -466,3 +471,4 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 | 2026-11-30 | Accepted | 用户批准，开始实现 |
 | 2026-11-30 | In Progress | 在 `feature/scene-state-restoration` 上开工 |
 | 2026-11-30 | FrameworkToolbox 改用远端依赖 | 原计划照 UXKitCoordinator 写「本地路径优先」，但 FrameworkToolbox 不是本仓库的同级目录，在 `.worktrees/` 里相对路径会解析错位；其它依赖它的包（swift-build-slot、swift-device-input）也都直接写远端 `from: "0.21.0"`，照此办理 |
+| 2026-11-30 | 第 2 步完成 | 恢复入口的类在这一步先建成只回 `nil` 的空壳（窗口配置要引用它），第 3 步补全；KVO 检查改为「类名含有 `NSKVONotifying_`」，测试发现 Swift 类的 KVO 子类名以 `..` 开头，FrameworkToolbox 的同类检查有同样漏洞，记为后续项 |
