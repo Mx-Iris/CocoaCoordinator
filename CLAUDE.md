@@ -6,13 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Build all targets
-swift build 2>&1 | xcsift
+swift build
 
 # Run tests
-swift test 2>&1 | xcsift
+swift test
 
 # Build specific target
-swift build --target CocoaCoordinator 2>&1 | xcsift
+swift build --target CocoaCoordinator
 ```
 
 ## Package Structure
