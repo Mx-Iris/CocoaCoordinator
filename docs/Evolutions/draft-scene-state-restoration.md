@@ -1,6 +1,6 @@
 # Draft - 窗口状态恢复
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-11-30
 - **最后更新**: 2026-11-30
@@ -100,7 +100,7 @@ AppKit 的窗口恢复要求每个窗口做四件事：设 `identifier`、设 `r
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Package.swift` | 修改 | tools 版本 5.9 → 6.1，加 `swiftLanguageModes: [.v5]`；声明 trait `StateRestoration` 与 `.default(enabledTraits: [])`；加 FrameworkToolbox 依赖（本地路径优先、远端 `from: "0.21.0"`，沿用 UXKitCoordinator 的 `package(local:remote:)` 写法）；`CocoaCoordinator` target 以 `condition: .when(traits: ["StateRestoration"])` 依赖 `ObjCRuntimeToolbox` | 功能可选，不开启就不拉依赖 | 1 |
+| `Package.swift` | 修改 | tools 版本 5.9 → 6.1，加 `swiftLanguageModes: [.v5]`；声明 trait `StateRestoration` 与 `.default(enabledTraits: [])`；加 FrameworkToolbox 依赖（远端 `from: "0.21.0"`，与其它依赖它的包写法一致）；`CocoaCoordinator` target 以 `condition: .when(traits: ["StateRestoration"])` 依赖 `ObjCRuntimeToolbox` | 功能可选，不开启就不拉依赖 | 1 |
 | `Sources/CocoaCoordinator/Restoration/SceneRestorationCoding.swift` · `SceneRestorationCoding` | 新增 | 存档 key、route 与 `NSData` 互转（`JSONEncoder` / `JSONDecoder`，安全解码 `decodeObject(of: NSData.self, forKey:)`） | 编码与恢复两端共用一套格式 | 2 |
 | `Sources/CocoaCoordinator/Restoration/SceneRestorationEncodingHook.swift` · `SceneRestorationEncodingHook` | 新增 | `@DynamicSubclassHook(of: NSWindowController.self, prefix: "CocoaCoordinator", suffix: "SceneRestoration")`，覆写 `encodeRestorableStateWithCoder:`；窗口控制器上的关联对象保存弱引用编码闭包 | AppKit 只向窗口控制器要状态 | 2 |
 | `Sources/CocoaCoordinator/Coordinators/SceneCoordinator.swift` · `SceneCoordinator` | 修改 | 新增 `restorationIdentifier`（`didSet` 时配置窗口、装 hook）、`restorationRoute`；`deinit` 卸 hook；`performTransition` 完成时标记存档过期 | scene 声明可恢复、给出 route | 2 |
@@ -196,10 +196,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ReactiveX/RxSwift", from: "6.0.0"),
-        .package(
-            local: .package(path: "../../Multi/FrameworkToolbox", isRelative: true, isEnabled: true),
-            remote: .package(url: "https://github.com/Mx-Iris/FrameworkToolbox", from: "0.21.0")
-        ),
+        .package(url: "https://github.com/Mx-Iris/FrameworkToolbox", from: "0.21.0"),
     ],
     targets: [
         .target(
@@ -424,11 +421,12 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 
 ## 落地步骤
 
-1. **trait、依赖与骨架** —— 改动地图 `Package.swift` 一行
+1. **trait、依赖与骨架**（已完成） —— 改动地图 `Package.swift` 一行
    - 行为：不带 trait 的 `swift build` / `swift test` 通过，现有 47 条测试全部通过，且没有拉取 FrameworkToolbox。
    - 行为：`swift build --traits StateRestoration` 通过。
    - 行为：确认 tools 版本 6.1 加 `swiftLanguageModes: [.v5]` 后语言模式没变（没有新增 Swift 6 并发错误）。
    - 行为：确认开不开 trait 不会让本仓库的 `Package.resolved` 来回变化；会变就在 CLAUDE.md 里写明以哪种为准。
+   - 结果：不带 trait 时只拉取 RxSwift，47 条测试通过，没有新的 Swift 6 诊断；带 trait 时多拉取 FrameworkToolbox 与 swift-syntax，`Package.resolved` 多出这两条，之后不带 trait 再解析也不会删掉它们，所以提交带 trait 的完整版本。
 2. **编码** —— `SceneRestorationCoding`、`SceneRestorationEncodingHook`、`SceneCoordinator` 的 `restorationIdentifier` / `restorationRoute` / 标记过期、`TestSupport.swift`
    - 行为：`testSettingRestorationIdentifierConfiguresWindowForRestoration`
    - 行为：`testEncodingStoresRestorationRouteInCoder`
@@ -466,3 +464,5 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 | 2026-11-30 | 方案调整 | 核对 AppKit 头文件后：恢复入口直接拿到窗口控制器存的状态，改为在入口里解码并作为 `initialRoute` 构造，去掉原方案的 `restoreRoute(with:)`；去掉 `RestorableRoute` 协议与 `currentRoute`；恢复出的 scene 由 `AppCoordinator` 持有，并在恢复流程结束前不参与自动移除 |
 | 2026-11-30 | 改为可选功能 | 用户要求不想要这个功能的使用方不必依赖 FrameworkToolbox。整个功能挂到 package trait `StateRestoration` 下，默认关闭：Swift 6.2 起 trait 保护的依赖不参与解析，不开启就不拉取。manifest tools 版本因此升到 6.1，并用 `swiftLanguageModes: [.v5]` 保持语言模式不变 |
 | 2026-11-30 | Accepted | 用户批准，开始实现 |
+| 2026-11-30 | In Progress | 在 `feature/scene-state-restoration` 上开工 |
+| 2026-11-30 | FrameworkToolbox 改用远端依赖 | 原计划照 UXKitCoordinator 写「本地路径优先」，但 FrameworkToolbox 不是本仓库的同级目录，在 `.worktrees/` 里相对路径会解析错位；其它依赖它的包（swift-build-slot、swift-device-input）也都直接写远端 `from: "0.21.0"`，照此办理 |

@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.1
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -16,15 +16,35 @@ let package = Package(
             targets: ["RxCocoaCoordinator"]
         ),
     ],
+    traits: [
+        .trait(
+            name: "StateRestoration",
+            description: "Restores SceneCoordinator windows through AppKit state restoration. Adds a dependency on FrameworkToolbox."
+        ),
+        // Off by default: a client that does not enable it neither compiles the
+        // restoration code nor resolves FrameworkToolbox.
+        .default(enabledTraits: []),
+    ],
     dependencies: [
         .package(
             url: "https://github.com/ReactiveX/RxSwift",
             from: "6.0.0"
         ),
+        .package(
+            url: "https://github.com/Mx-Iris/FrameworkToolbox",
+            from: "0.21.0"
+        ),
     ],
     targets: [
         .target(
-            name: "CocoaCoordinator"
+            name: "CocoaCoordinator",
+            dependencies: [
+                .product(
+                    name: "ObjCRuntimeToolbox",
+                    package: "FrameworkToolbox",
+                    condition: .when(traits: ["StateRestoration"])
+                ),
+            ]
         ),
         .target(
             name: "RxCocoaCoordinator", dependencies: [
@@ -37,5 +57,8 @@ let package = Package(
             name: "CocoaCoordinatorTests",
             dependencies: ["CocoaCoordinator"]
         ),
-    ]
+    ],
+    // Tools version 6 defaults targets to the Swift 6 language mode; the package
+    // has not been migrated, so it stays in Swift 5 mode.
+    swiftLanguageModes: [.v5]
 )
