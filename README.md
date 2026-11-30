@@ -7,9 +7,10 @@ A lightweight Coordinator-pattern library for macOS (AppKit), originally derived
 ## Core Concepts
 
 - **`Routable`** — a `Sendable` marker protocol your route enums conform to.
-- **`Presentable`** — base lifecycle marker, refined into:
+- **`Presentable`** — base marker for anything a transition can show, refined into:
   - **`ViewPresentable`** (`viewController: NSViewController`) — adopted by `NSViewController` and `ViewCoordinator`
   - **`WindowPresentable`** (`windowController: NSWindowController`) — adopted by `NSWindowController` and `SceneCoordinator`
+- **`PresentationObserving`** — opt-in presentation callback `presented(from:)`; adopted by every coordinator and `RedirectionRouter`
 - **`Transition`** — a value wrapping one navigation step. Factories cover presentation (`present`, `beginSheet`/`endSheet`), window management (`show`, `close`, `center`, `cascade`, `addTabbedWindow`), alerts and file panels (`beginSheet`/`runModal` overloaded for `NSAlert` and `NSSavePanel`/`NSOpenPanel`), split/tab view composition (`set`, `toggleSidebar`, `collapse`/`expand`, `insert`/`remove`), container embedding (`embed`, `transition(to:in:)`, `removeEmbedded`), and combinators (`multiple`, `route`, `trigger`).
 - **Coordinators** — `ViewCoordinator` (view flow), `SceneCoordinator` (window flow), `AppCoordinator` (multi-window application root). All inherit `NSResponder`, insert themselves into the responder chain, and implement `NSUserInterfaceValidations` so menu items and toolbar items validate against coordinator actions.
 
@@ -56,11 +57,11 @@ router.trigger(.settings)
 
 ### Presentation callbacks
 
-A presentable is notified when a transition shows it, along with the context it was shown in. Implementing the callback is optional — omit it and nothing happens:
+A presentable that adopts `PresentationObserving` is notified when a transition shows it, along with the context it was shown in:
 
 ```swift
-// NSViewController / NSWindowController subclasses — no `override`
-final class DetailViewController: NSViewController {
+// NSViewController / NSWindowController subclasses — declare the conformance
+final class DetailViewController: NSViewController, PresentationObserving {
     func presented(from presentable: (any Presentable)?) {
         startObserving()
     }
@@ -74,9 +75,11 @@ final class DetailCoordinator: ViewCoordinator<DetailRoute, BasicViewTransition>
 }
 ```
 
-Same signature on both sides; only the `override` keyword differs. `Presentable` is an `@objc` protocol whose requirement is `optional`, so dispatch runs through the Objective-C method table — which is what allows a subclass implementation to be found at all. Swift infers `@objc` for a matching method on AppKit's (non-generic) classes, but not on the generic coordinator classes, so those declare the member explicitly and you override it.
+Same signature on both sides. Coordinators already conform on their base class, so you override; view and window controllers adopt `Presentable` in a library extension, so a subclass opts in by declaring `PresentationObserving` itself. **The conformance is the opt-in:** a `presented(from:)` written without it compiles and is never called. If subclasses of your own base class should override the hook, implement it in the class body — a method declared in an extension cannot be overridden. Generic view controllers work the same way.
 
-> **Upgrading:** earlier versions never dispatched this callback to subclasses, so any `presented(from:)` you wrote was dead code that now starts running — worth reviewing if it has side effects. View and window controller subclasses need no source change; coordinator subclasses get a compile error asking for `override`. See `docs/PresentationCallbackDispatch.md`.
+Custom transitions built with `Transition(presentables:perform:)` deliver the callback by calling `presentable.notifyPresented(from:)`.
+
+> **Upgrading:** earlier versions never delivered this callback to subclasses, so any `presented(from:)` you wrote was dead code. Coordinator subclasses get a compile error asking for `override`, after which the method starts running. View and window controller subclasses need `PresentationObserving` added to start receiving it. Both are worth reviewing for side effects that had never run. Code that called `presented(from:)` on an `any Presentable` should call `notifyPresented(from:)` instead. See `docs/PresentationCallbackDispatch.md`.
 
 ## Reactive Extensions
 

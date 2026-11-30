@@ -3,7 +3,6 @@
 import AppKit
 
 @MainActor
-@objc
 public protocol WindowPresentable: Presentable {
     ///
     /// The windowController of the WindowPresentable.
@@ -24,8 +23,8 @@ extension WindowPresentable {
     }
 }
 
-/// As with `NSViewController`, the conformance supplies no `presented(from:)`: the
-/// requirement is optional, and a subclass that implements it gets `@objc` inferred.
+/// As with `NSViewController`, a subclass that wants the presentation callback
+/// adopts `PresentationObserving` itself.
 extension NSWindowController: WindowPresentable {
     public var windowController: NSWindowController { self }
 }

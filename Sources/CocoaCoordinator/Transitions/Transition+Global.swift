@@ -16,7 +16,7 @@ extension Transition {
     public static func beginModal(_ presentable: any ViewPresentable) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
             ModalWindowManager.shared.beginModalSession(for: presentable.viewController)
-            presentable.presented?(from: nil)
+            presentable.notifyPresented(from: nil)
             completion?()
         }
     }
@@ -43,7 +43,7 @@ extension Transition {
     public static func popover(_ presentable: any ViewPresentable, relativeTo positioningRect: NSRect, of positioningView: NSView, preferredEdge: NSRectEdge, behavior: NSPopover.Behavior = .transient) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
             PopoverRegistry.shared.show(viewController: presentable.viewController, relativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
-            presentable.presented?(from: nil)
+            presentable.notifyPresented(from: nil)
             completion?()
         }
     }
@@ -70,7 +70,7 @@ extension Transition {
     ///
     public static func runModal(_ presentable: any ViewPresentable, onEnd modalEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
-            presentable.presented?(from: nil)
+            presentable.notifyPresented(from: nil)
             let modalResponse = ModalWindowManager.shared.runModal(for: presentable.viewController)
             modalEndHandler?(modalResponse)
             completion?()
@@ -86,7 +86,7 @@ extension Transition {
                 completion?()
                 return
             }
-            presentable.presented?(from: nil)
+            presentable.notifyPresented(from: nil)
             let modalResponse = ModalWindowManager.shared.runModal(for: modalWindow)
             modalEndHandler?(modalResponse)
             completion?()

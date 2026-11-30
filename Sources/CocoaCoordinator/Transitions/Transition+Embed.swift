@@ -40,7 +40,7 @@ extension Transition where ViewController: NSViewController {
                 embeddedViewController.view.topAnchor.constraint(equalTo: containerView.topAnchor),
                 embeddedViewController.view.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
             ])
-            presentable.presented?(from: containerViewController)
+            presentable.notifyPresented(from: containerViewController)
             completion?()
         }
     }
@@ -98,7 +98,7 @@ extension Transition where ViewController: NSViewController {
             // callback marks the beginning of the presentation, and keeping it out of
             // AppKit's `@Sendable` completion handler avoids capturing a non-Sendable
             // presentable there.
-            presentable.presented?(from: containerViewController)
+            presentable.notifyPresented(from: containerViewController)
 
             containerViewController.transition(
                 from: outgoingViewController,

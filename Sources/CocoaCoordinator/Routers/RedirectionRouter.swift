@@ -23,7 +23,7 @@
 import AppKit
 
 @MainActor
-open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, ViewPresentable {
+open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, ViewPresentable, PresentationObserving {
     // MARK: Stored properties
 
     /// A type-erased Router object of the parent router.
@@ -98,10 +98,9 @@ open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, Vi
     /// Override to react to it.
     ///
     /// - Note:
-    ///     Like `Coordinator.presented(from:)`, this member must exist here: the
-    ///     class is generic, and Swift infers `@objc` for a method matching an
-    ///     optional requirement only on non-generic classes. Declaring it once on
-    ///     the class registers the selector for every subclass override.
+    ///     Like `Coordinator.presented(from:)`, this member must stay in the class
+    ///     body, with the `PresentationObserving` conformance on the class
+    ///     declaration, so that a subclass `override` is what transitions reach.
     ///
     open func presented(from presentable: (any Presentable)?) {}
 }

@@ -21,7 +21,7 @@ extension Transition where ViewController: NSViewController {
                 return
             }
             presentingViewController.present(onRoot: true, presentable.viewController, mode: mode, options: options) {
-                presentable.presented?(from: presentingViewController)
+                presentable.notifyPresented(from: presentingViewController)
                 completion?()
             }
         }
@@ -35,7 +35,7 @@ extension Transition where ViewController: NSViewController {
                 return
             }
             presentingViewController.present(onRoot: false, presentable.viewController, mode: mode, options: options) {
-                presentable.presented?(from: presentingViewController)
+                presentable.notifyPresented(from: presentingViewController)
                 completion?()
             }
         }
@@ -70,7 +70,7 @@ extension Transition {
     public static func show(_ presentable: any WindowPresentable) -> Self {
         Self(presentables: [presentable]) { _, _, _, completion in
             presentable.windowController.showWindow(nil)
-            presentable.presented?(from: nil)
+            presentable.notifyPresented(from: nil)
             completion?()
         }
     }

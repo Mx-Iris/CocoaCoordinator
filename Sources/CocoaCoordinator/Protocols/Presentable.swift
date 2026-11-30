@@ -5,37 +5,38 @@ import AppKit
 ///
 /// Presentable represents all objects that can be presented (i.e. shown) to the user.
 ///
-/// It only carries presentation lifecycle callbacks. Use `ViewPresentable` or
-/// `WindowPresentable` when access to the underlying controller is required.
+/// It is a marker protocol: transitions accept presentables, and the presentation
+/// callback hands one over as its context. Use `ViewPresentable` or
+/// `WindowPresentable` when access to the underlying controller is required, and
+/// adopt `PresentationObserving` to be told when a transition shows the object.
 ///
 /// - Note:
-///     This is an `@objc` protocol on purpose. A conformance declared on a class
-///     fixes the protocol witness table for that class and every subclass, and a
-///     requirement satisfied by a protocol-extension default binds statically — so
-///     with a plain Swift protocol, a subclass implementation of `presented(from:)`
-///     is never reached. Routing the requirement through the Objective-C method
-///     table restores dynamic dispatch to subclasses.
+///     The callback deliberately does not live here. `NSViewController` and
+///     `NSWindowController` adopt this protocol in a library extension, and a
+///     conformance declared on a class fixes the protocol witness for that class and
+///     every subclass. A requirement here would bind statically to whatever the
+///     extension supplied, and no subclass implementation could ever be reached.
+///     A subclass can, however, declare its own conformance to a *different*
+///     protocol — which is what `PresentationObserving` is for.
+///
 @MainActor
-@objc
-public protocol Presentable {
+public protocol Presentable {}
+
+extension Presentable {
     ///
-    /// This method is called whenever a Presentable is shown to the user.
-    /// It further provides information about the context a presentable is shown in.
+    /// Delivers the presentation callback to this presentable, if it observes it.
     ///
-    /// Implementing it is optional: a presentable that does not care about the
-    /// callback simply omits it.
+    /// Every transition in the library calls this after showing a presentable.
+    /// Custom transitions built with `Transition(presentables:perform:)` should call
+    /// it too, so that observers are told about the presentation the same way.
     ///
     /// - Parameter presentable:
-    ///     The context in which the presentable is shown.
-    ///     This could be a window, another viewController, a coordinator, etc.
-    ///     `nil` is specified whenever a context cannot be easily determined.
+    ///     The context in which the presentable is shown, or `nil` whenever a context
+    ///     cannot be easily determined.
     ///
-    /// - Note:
-    ///     The selector carries a library prefix so that adopting the protocol on
-    ///     AppKit's own classes does not squat a bare `presentedFrom:` on them.
-    ///
-    @objc(cocoaCoordinatorPresentedFrom:)
-    optional func presented(from presentable: (any Presentable)?)
+    public func notifyPresented(from presentable: (any Presentable)?) {
+        (self as? any PresentationObserving)?.presented(from: presentable)
+    }
 }
 
 /// NSWindow participates only as a lifecycle context, e.g. the `from` parameter

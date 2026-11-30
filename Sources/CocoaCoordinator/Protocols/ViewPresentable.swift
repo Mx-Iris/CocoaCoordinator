@@ -3,7 +3,6 @@
 import AppKit
 
 @MainActor
-@objc
 public protocol ViewPresentable: Presentable {
     ///
     /// The viewController of the ViewPresentable.
@@ -25,15 +24,16 @@ extension ViewPresentable {
     ///     The window to set the root of.
     ///
     /// - Note:
-    ///     This is a plain extension method rather than a protocol requirement: an
-    ///     `@objc` protocol requirement cannot be satisfied by a protocol-extension
-    ///     default implementation.
+    ///     This is a plain extension method rather than a protocol requirement: a
+    ///     requirement satisfied by a protocol-extension default binds statically at
+    ///     the point the conformance is declared, so it could never be customized by
+    ///     a subclass anyway.
     ///
     public func setRoot(for window: NSWindow) {
         let previousRoot = window.contentViewController
         window.contentViewController = viewController
         window.makeKeyAndOrderFront(nil)
-        presented?(from: window)
+        notifyPresented(from: window)
 
         // AppKit detaches the outgoing root on its own: by this point its `parent`,
         // `view.superview` and `presentingViewController` are all nil already. What it
@@ -48,10 +48,8 @@ extension ViewPresentable {
     }
 }
 
-/// The conformance deliberately supplies no `presented(from:)`. The requirement is
-/// optional, so a subclass that wants the callback simply implements it — Swift
-/// infers `@objc` for a method matching an optional requirement of a protocol the
-/// class already conforms to, which is what makes it dispatch.
+/// A subclass that wants the presentation callback adopts `PresentationObserving`
+/// itself; see `Presentable` for why the callback cannot ride on this conformance.
 extension NSViewController: ViewPresentable {
     public var viewController: NSViewController { self }
 }

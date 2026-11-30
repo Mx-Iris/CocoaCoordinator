@@ -88,15 +88,14 @@ final class ValidationTestCoordinator: AppCoordinator<TestRoute> {
 
 // MARK: - Presentation callback recorders
 
-/// Subclasses that record the presentation callback, so that dispatch to a
-/// subclass implementation can be asserted rather than assumed.
+/// Types that record the presentation callback, so that delivery to a subclass
+/// implementation can be asserted rather than assumed.
 ///
-/// Note the asymmetry, which the tests exist to pin down: the AppKit classes get
-/// `@objc` inferred for a method matching the optional requirement, so no `override`
-/// is involved, while the generic coordinators need the base-class member and
-/// therefore do use `override`.
+/// AppKit's classes adopt `Presentable` in a library extension, so their subclasses
+/// opt in to the callback by declaring `PresentationObserving` themselves. The
+/// coordinators already conform on their base class and are overridden instead.
 
-final class PresentationRecordingViewController: NSViewController {
+final class PresentationRecordingViewController: NSViewController, PresentationObserving {
     private(set) var presentationCallbackCount = 0
     private(set) var lastPresentationContext: (any Presentable)?
 
@@ -108,7 +107,7 @@ final class PresentationRecordingViewController: NSViewController {
     }
 }
 
-final class PresentationRecordingWindowController: NSWindowController {
+final class PresentationRecordingWindowController: NSWindowController, PresentationObserving {
     private(set) var presentationCallbackCount = 0
     private(set) var lastPresentationContext: (any Presentable)?
 
@@ -124,8 +123,68 @@ final class PresentationRecordingWindowController: NSWindowController {
     }
 }
 
-/// A view controller that implements nothing — the optional requirement must be
-/// skipped without tripping over a missing selector.
+/// A generic view controller that records the callback itself — the shape of an
+/// app-level `ListViewController<Item>`.
+final class PresentationRecordingGenericViewController<Payload>: NSViewController, PresentationObserving {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    override func loadView() { view = NSView() }
+
+    func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}
+
+/// A generic base view controller with no callback of its own.
+class GenericBaseViewController<Payload>: NSViewController {
+    override func loadView() { view = NSView() }
+}
+
+/// A non-generic subclass of a generic base view controller, opting in itself.
+final class PresentationRecordingGenericBaseSubclassViewController: GenericBaseViewController<Int>, PresentationObserving {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}
+
+/// A generic app-level base view controller that observes the callback with an
+/// empty default — the shape of a `BaseViewController<ViewModel>` whose subclasses
+/// override the hook.
+class PresentationObservingGenericBaseViewController<Payload>: NSViewController, PresentationObserving {
+    override func loadView() { view = NSView() }
+
+    func presented(from presentable: (any Presentable)?) {}
+}
+
+final class PresentationRecordingOverridingViewController: PresentationObservingGenericBaseViewController<Int> {
+    private(set) var presentationCallbackCount = 0
+    private(set) var lastPresentationContext: (any Presentable)?
+
+    override func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+        lastPresentationContext = presentable
+    }
+}
+
+/// Implements the callback but never declares `PresentationObserving` — the
+/// documented opt-in contract says it is not called.
+final class UndeclaredObserverViewController: NSViewController {
+    private(set) var presentationCallbackCount = 0
+
+    override func loadView() { view = NSView() }
+
+    func presented(from presentable: (any Presentable)?) {
+        presentationCallbackCount += 1
+    }
+}
+
+/// A view controller that observes nothing.
 final class SilentViewController: NSViewController {
     override func loadView() { view = NSView() }
 }

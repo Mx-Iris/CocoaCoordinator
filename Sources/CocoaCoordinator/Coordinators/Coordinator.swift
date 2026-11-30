@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSResponder, Coordinating, NSUserInterfaceValidations {
+open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSResponder, Coordinating, PresentationObserving, NSUserInterfaceValidations {
     public private(set) weak var parent: (any Coordinating)?
 
     public private(set) var children: [any Coordinating] = []
@@ -134,16 +134,13 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
     /// `nil` when the context cannot be determined. Override to react to it.
     ///
     /// - Note:
-    ///     This member must exist here, explicitly annotated, and must not be removed.
-    ///     `Presentable.presented(from:)` is an optional `@objc` requirement, so it is
-    ///     dispatched through the Objective-C method table. Swift infers `@objc` for a
-    ///     subclass method matching such a requirement only on non-generic classes;
-    ///     `Coordinator` is generic, so a subclass implementation would never be
-    ///     registered and would silently never run. Declaring the member here — with
-    ///     the selector the protocol specifies — puts it in the method table once, and
-    ///     subclass `override`s inherit that registration.
+    ///     This member must stay in the class body, and the `PresentationObserving`
+    ///     conformance on the class declaration. The conformance's witness is this
+    ///     method, and a class-body method dispatches through the vtable, so a
+    ///     subclass `override` is what runs. Moved into an extension, the method could
+    ///     no longer be overridden; without the conformance, transitions would never
+    ///     find it.
     ///
-    @objc(cocoaCoordinatorPresentedFrom:)
     open func presented(from presentable: (any Presentable)?) {}
 
     ///

@@ -31,15 +31,15 @@ The framework implements the Coordinator pattern for macOS (AppKit). Abstraction
 
 **`Routable`** — Marker protocol (`Sendable`). User-defined route enums conform to this; routes are plain values.
 
-**`Presentable`** — Base lifecycle marker protocol, `@objc`, carrying only the `optional` requirement `presented(from:)` (selector `cocoaCoordinatorPresentedFrom:`). Two refinements split the view and window worlds:
-- **`ViewPresentable`** — `@objc`; requires `viewController: NSViewController`. `setRoot(for:)` is a plain extension method, not a requirement (an `@objc` requirement cannot be satisfied by a protocol-extension default). Adopted by `NSViewController`, `ViewCoordinator`, `RedirectionRouter`.
-- **`WindowPresentable`** — `@objc`; requires `windowController: NSWindowController`. Adopted by `NSWindowController`, `SceneCoordinator`.
-- `NSWindow` keeps a marker-only conformance (used as the `presented(from:)` context in `setRoot(for:)`); `optional` is what lets it stay marker-only.
+**`Presentable`** — Base marker protocol (pure Swift, no requirements) for anything a transition can show; also the type of the `presented(from:)` context. Two refinements split the view and window worlds:
+- **`ViewPresentable`** — requires `viewController: NSViewController`. `setRoot(for:)` is a plain extension method, not a requirement. Adopted by `NSViewController`, `ViewCoordinator`, `RedirectionRouter`.
+- **`WindowPresentable`** — requires `windowController: NSWindowController`. Adopted by `NSWindowController`, `SceneCoordinator`.
+- `NSWindow` keeps a marker-only conformance (used as the `presented(from:)` context in `setRoot(for:)`).
 
-**Receiving `presented(from:)` in a subclass** — same signature on both sides; only the `override` keyword differs, and that difference is forced by how a method gets registered in the Objective-C method table:
-- `NSViewController`/`NSWindowController` subclasses just implement `presented(from:)` — **no `override`**. Swift infers `@objc` for a method matching an optional requirement on non-generic classes, and the library deliberately supplies no implementation on those extensions.
-- Coordinators and `RedirectionRouter` use `override func presented(from:)`. Swift does **not** infer `@objc` on generic classes, so `Coordinator`/`RedirectionRouter` declare the member explicitly to register the selector once; subclass overrides inherit that registration.
-- See `docs/PresentationCallbackDispatch.md` for the full reasoning.
+**`PresentationObserving`** — Opt-in presentation callback `presented(from:)`, deliberately separate from `Presentable`. Transitions deliver it through `Presentable.notifyPresented(from:)`, which dynamically casts to `any PresentationObserving`:
+- Coordinators and `RedirectionRouter` conform on the base class with a class-body `open func presented(from:)`; subclasses `override` it.
+- `NSViewController`/`NSWindowController` subclasses (generic ones included) declare `PresentationObserving` themselves and implement the method — no `override`.
+- See `docs/PresentationCallbackDispatch.md` for the full reasoning, including why the earlier `@objc`-protocol approach was dropped.
 
 **`Transition<WindowController, ViewController>`** — Generic value type wrapping navigation behavior in a closure. Type aliases: `ViewTransition<VC>` / `BasicViewTransition`, `SceneTransition<WC, VC>` / `BasicSceneTransition`, `AppTransition` (= `Transition<Void, Void>`).
 
@@ -72,7 +72,7 @@ The framework implements the Coordinator pattern for macOS (AppKit). Abstraction
 - **Sheet timing**: AppKit sheet presentation is synchronous; `NSWindow.beginSheet`'s handler fires on sheet *dismissal* and is exposed via the `onEnd:` parameter, never used to gate the transition completion.
 - **Initial route** executes synchronously in `init(initialRoute:)`; `completeTransition` fires inside the transition completion. Transitions that need a visible window (sheets, popovers) should be triggered after `showWindow`.
 - **Responder chain**: `setupNextResponder()` is idempotent and re-applied before every transition. AppKit may rewrite a VC's `nextResponder` when views move between windows; apps sensitive to the gap can call `setupNextResponder()` from `viewDidAppear`/`windowDidBecomeKey`.
-- **Presentation callback dispatch**: `Presentable` is `@objc` with an `optional` `presented(from:)` so dispatch goes through the Objective-C method table instead of binding statically in the protocol witness table. Two things must not be undone: (1) the explicitly annotated `open func presented(from:)` on `Coordinator` and `RedirectionRouter` — generic classes get no `@objc` inference, so without it every coordinator subclass's callback silently stops firing; (2) the *absence* of an implementation on the `NSViewController`/`NSWindowController` extensions — adding one there would force `override` on user subclasses for no gain. Either mistake still compiles; the tests in `CoordinatorTests` under "Presentation callbacks" are what catch it.
+- **Presentation callback dispatch**: `presented(from:)` must stay off `Presentable`. `NSViewController`/`NSWindowController` adopt `Presentable` in a library extension, and a requirement there would bind statically for every subclass — the original bug. Every library call site goes through `notifyPresented(from:)`, never a direct call. On `Coordinator` and `RedirectionRouter`, both the `PresentationObserving` conformance on the class declaration and the class-body `open func presented(from:)` are load-bearing: moved into an extension, subclass overrides stop compiling or stop being reached. Do not make these protocols `@objc` again: that exposes unprefixed `viewController`/`windowController` selectors on every AppKit controller and silently misses generic view controllers. The tests in `CoordinatorTests` under "Presentation callbacks" pin all of this.
 
 ## Transition Factory Map
 
@@ -102,5 +102,5 @@ Organized per host type:
 ## Documentation
 
 - `docs/architecture-review-2026-06-11.md` — the architecture review and refactor plan this codebase shape derives from (dead-code audit, correctness fixes, AppKit-first redesign).
-- `docs/PresentationCallbackDispatch.md` — why `presented(from:)` silently never fired for subclasses, and the fix (`@objc` protocol with an `optional` requirement, plus the explicit member generic classes need).
+- `docs/PresentationCallbackDispatch.md` — why `presented(from:)` silently never fired for subclasses, and the fix (a separate `PresentationObserving` protocol reached by dynamic cast; why an `@objc` protocol was tried and dropped).
 - `docs/AppKitSemanticsCorrections.md` — four UIKit-isms corrected: dismissing the oldest instead of the topmost presentation, `setRoot(for:)` cleaning up what AppKit already cleaned, the always-crashing `.transition` presentation mode, and incomplete child detachment.

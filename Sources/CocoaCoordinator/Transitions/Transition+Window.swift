@@ -18,7 +18,7 @@ extension Transition where WindowController: NSWindowController {
             }
             windowController.contentViewController = presentable.viewController
             windowController.showWindow(nil)
-            presentable.presented?(from: windowController)
+            presentable.notifyPresented(from: windowController)
             completion?()
         }
     }
@@ -89,7 +89,7 @@ extension Transition where WindowController: NSWindowController {
                 return
             }
             hostWindow.addTabbedWindow(newWindow, ordered: orderingMode)
-            presentable.presented?(from: windowController)
+            presentable.notifyPresented(from: windowController)
             completion?()
         }
     }
@@ -115,7 +115,7 @@ extension Transition where WindowController: NSWindowController {
                     sheetEndHandler?(modalResponse)
                 }
             }
-            presentable.presented?(from: windowController)
+            presentable.notifyPresented(from: windowController)
             completion?()
         }
     }
@@ -134,7 +134,7 @@ extension Transition where WindowController: NSWindowController {
                     sheetEndHandler?(modalResponse)
                 }
             }
-            presentable.presented?(from: windowController)
+            presentable.notifyPresented(from: windowController)
             completion?()
         }
     }

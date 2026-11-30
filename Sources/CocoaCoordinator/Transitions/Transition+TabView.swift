@@ -18,7 +18,7 @@ extension Transition where ViewController: NSTabViewController {
             }
             tabViewController.tabViewItems.forEach { tabViewController.removeTabViewItem($0) }
             presentables.forEach { tabViewController.addTabViewItem(NSTabViewItem(viewController: $0.viewController)) }
-            presentables.forEach { $0.presented?(from: tabViewController) }
+            presentables.forEach { $0.notifyPresented(from: tabViewController) }
             completion?()
         }
     }
@@ -30,7 +30,7 @@ extension Transition where ViewController: NSTabViewController {
                 return
             }
             tabViewController.addTabViewItem(makeTabViewItem(for: presentable, label: label))
-            presentable.presented?(from: tabViewController)
+            presentable.notifyPresented(from: tabViewController)
             completion?()
         }
     }
@@ -45,7 +45,7 @@ extension Transition where ViewController: NSTabViewController {
                 return
             }
             tabViewController.insertTabViewItem(makeTabViewItem(for: presentable, label: label), at: tabIndex)
-            presentable.presented?(from: tabViewController)
+            presentable.notifyPresented(from: tabViewController)
             completion?()
         }
     }

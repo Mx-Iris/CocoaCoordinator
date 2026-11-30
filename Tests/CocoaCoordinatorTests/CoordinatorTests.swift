@@ -575,24 +575,23 @@ final class CoordinatorTests: XCTestCase {
 
     // MARK: Presentation callbacks
 
-    // `presented(from:)` is an optional `@objc` requirement, dispatched through the
-    // Objective-C method table. That is what lets a subclass implementation run at
-    // all: a plain Swift requirement would bind statically at the point the
-    // conformance is declared — on NSViewController itself, or on the generic
-    // coordinator base — and every subclass would silently share that binding.
+    // `presented(from:)` lives on `PresentationObserving`, not on `Presentable`:
+    // a requirement on `Presentable` would bind statically where the conformance is
+    // declared — on NSViewController itself, in a library extension — and every
+    // subclass would silently share that binding. Transitions instead look the
+    // observer up with a dynamic cast, which finds a conformance a subclass declares
+    // itself, and reaches a coordinator subclass `override` through the vtable.
     //
     // These tests deliver the callback the way transitions do, through
-    // `any Presentable`, and assert the subclass actually ran. They also cover the
-    // two registration paths, which differ: AppKit's non-generic classes get `@objc`
-    // inferred for a matching method, while generic classes do not and depend on the
-    // explicitly annotated member on `Coordinator`/`RedirectionRouter`.
+    // `any Presentable`, and assert the subclass actually ran — including the
+    // generic shapes, which the earlier `@objc`-protocol approach silently missed.
 
     func testViewControllerSubclassReceivesPresentationCallback() {
         let viewController = PresentationRecordingViewController()
         let contextViewController = TestViewController()
 
         let presentable: any Presentable = viewController
-        presentable.presented?(from: contextViewController)
+        presentable.notifyPresented(from: contextViewController)
 
         XCTAssertEqual(viewController.presentationCallbackCount, 1)
         XCTAssertTrue((viewController.lastPresentationContext as? NSViewController) === contextViewController)
@@ -603,10 +602,32 @@ final class CoordinatorTests: XCTestCase {
         let contextViewController = TestViewController()
 
         let presentable: any Presentable = windowController
-        presentable.presented?(from: contextViewController)
+        presentable.notifyPresented(from: contextViewController)
 
         XCTAssertEqual(windowController.presentationCallbackCount, 1)
         XCTAssertTrue((windowController.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    func testGenericViewControllerReceivesPresentationCallback() {
+        let viewController = PresentationRecordingGenericViewController<Int>()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = viewController
+        presentable.notifyPresented(from: contextViewController)
+
+        XCTAssertEqual(viewController.presentationCallbackCount, 1)
+        XCTAssertTrue((viewController.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    func testSubclassOfGenericBaseViewControllerReceivesPresentationCallback() {
+        let viewController = PresentationRecordingGenericBaseSubclassViewController()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = viewController
+        presentable.notifyPresented(from: contextViewController)
+
+        XCTAssertEqual(viewController.presentationCallbackCount, 1)
+        XCTAssertTrue((viewController.lastPresentationContext as? NSViewController) === contextViewController)
     }
 
     func testViewCoordinatorSubclassReceivesPresentationCallback() {
@@ -614,7 +635,7 @@ final class CoordinatorTests: XCTestCase {
         let contextViewController = TestViewController()
 
         let presentable: any Presentable = coordinator
-        presentable.presented?(from: contextViewController)
+        presentable.notifyPresented(from: contextViewController)
 
         XCTAssertEqual(coordinator.presentationCallbackCount, 1)
         XCTAssertTrue((coordinator.lastPresentationContext as? NSViewController) === contextViewController)
@@ -625,23 +646,45 @@ final class CoordinatorTests: XCTestCase {
         let contextViewController = TestViewController()
 
         let presentable: any Presentable = coordinator
-        presentable.presented?(from: contextViewController)
+        presentable.notifyPresented(from: contextViewController)
 
         XCTAssertEqual(coordinator.presentationCallbackCount, 1)
         XCTAssertTrue((coordinator.lastPresentationContext as? NSViewController) === contextViewController)
     }
 
-    /// A presentable that implements nothing must be skipped, not crash on a
-    /// missing selector — that is the point of the requirement being optional.
+    func testOverrideInSubclassOfObservingGenericBaseReceivesPresentationCallback() {
+        let viewController = PresentationRecordingOverridingViewController()
+        let contextViewController = TestViewController()
+
+        let presentable: any Presentable = viewController
+        presentable.notifyPresented(from: contextViewController)
+
+        XCTAssertEqual(viewController.presentationCallbackCount, 1)
+        XCTAssertTrue((viewController.lastPresentationContext as? NSViewController) === contextViewController)
+    }
+
+    /// Opting in is the conformance, not the method name: an implementation without
+    /// `PresentationObserving` is not called. Pinned so that the documented contract
+    /// and the behavior cannot drift apart.
+    func testImplementationWithoutConformanceIsNotCalled() {
+        let viewController = UndeclaredObserverViewController()
+
+        let presentable: any Presentable = viewController
+        presentable.notifyPresented(from: TestViewController())
+
+        XCTAssertEqual(viewController.presentationCallbackCount, 0)
+    }
+
+    /// A presentable that observes nothing is skipped without effect.
     func testPresentableWithoutImplementationIsSkipped() {
         let silentViewController: any Presentable = SilentViewController()
-        silentViewController.presented?(from: TestViewController())
+        silentViewController.notifyPresented(from: TestViewController())
 
         // NSWindow keeps a marker-only conformance and must survive the same call.
         let window = NSWindow(contentViewController: TestViewController())
         window.isReleasedWhenClosed = false
         let windowPresentable: any Presentable = window
-        windowPresentable.presented?(from: nil)
+        windowPresentable.notifyPresented(from: nil)
     }
 
     /// End-to-end: a real transition must reach the subclass hook exactly once.
