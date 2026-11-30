@@ -104,3 +104,5 @@ Organized per host type:
 - `docs/architecture-review-2026-06-11.md` — the architecture review and refactor plan this codebase shape derives from (dead-code audit, correctness fixes, AppKit-first redesign).
 - `docs/PresentationCallbackDispatch.md` — why `presented(from:)` silently never fired for subclasses, and the fix (a separate `PresentationObserving` protocol reached by dynamic cast; why an `@objc` protocol was tried and dropped).
 - `docs/AppKitSemanticsCorrections.md` — four UIKit-isms corrected: dismissing the oldest instead of the topmost presentation, `setRoot(for:)` cleaning up what AppKit already cleaned, the always-crashing `.transition` presentation mode, and incomplete child detachment.
+- `docs/StateRestorationAndDocumentPlan.md` — early design notes on window state restoration and NSDocument integration; the state-restoration half is superseded by the proposal below.
+- `docs/Evolutions/` — evolution proposals for changes headed to `main` (index in `docs/Evolutions/README.md`). In flight: `draft-scene-state-restoration.md` (restoring `SceneCoordinator` windows through AppKit state restoration).

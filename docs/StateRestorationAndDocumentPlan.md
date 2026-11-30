@@ -12,6 +12,8 @@
 
 ## 一、状态恢复
 
+> 本节的方案已由提案 [`draft-scene-state-restoration.md`](Evolutions/draft-scene-state-restoration.md) 取代：要存的 route 改由子类显式给出，恢复时在入口里直接解码，窗口控制器的编码调用由库在运行时接住。下文保留作为调研记录。
+
 ### AppKit 的机制
 
 查证自官方指南《Restoring your app's state with AppKit》。整套机制由三部分组成：

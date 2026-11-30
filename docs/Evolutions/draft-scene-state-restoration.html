@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 窗口状态恢复</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 窗口状态恢复</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-11-30</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>创建日期</dt><dd>2026-11-30</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-scene-state-restoration.md</code></dd></div>
+  </dl>
+  <dl class="meta">
+    <div><dt>所属愿景</dt><dd>无</dd></div>
+    <div><dt>关联提案</dt><dd>无。前置设计见 <a href="../StateRestorationAndDocumentPlan.md"><code>StateRestorationAndDocumentPlan.md</code></a> 第一节，本提案取代其中「状态恢复」部分的方案</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/scene-state-restoration</code></dd></div>
+    <div><dt>配套文档</dt><dd>待定 —— 落地时登记实现说明 / 使用指南的链接</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#evolution">API 演进</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>让 <code>SceneCoordinator</code> 管理的窗口在 App 重启后经 AppKit 的状态恢复机制重建。用户给 scene 设一个 <code>restorationIdentifier</code>，并在子类里用 <code>restorationRoute</code> 给出「能重建当前内容的那个 route」；退出前库把这个 route 用 <code>Codable</code> 编码进 AppKit 的存档。重启时，AppKit 调用库的恢复入口，库按 identifier 找到 <code>AppCoordinator</code> 上注册的构造闭包，把解出的 route 当作 <code>initialRoute</code> 建出新的 scene，并把它挂到 <code>AppCoordinator</code> 下。AppKit 只向窗口控制器要状态，库用 FrameworkToolbox 的 <code>DynamicSubclass</code> 在运行时替换窗口控制器实例的 <code>encodeRestorableState(with:)</code>，用户不必继承基类，也不用手写转发。整个功能挂在默认关闭的 package trait <code>StateRestoration</code> 下：不开启的使用方既不编译这部分代码，也不会拉取 FrameworkToolbox。只覆盖非文档型窗口；NSDocument 集成另行处理。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>AppKit 的窗口恢复要求每个窗口做四件事：设 <code>identifier</code>、设 <code>restorationClass</code>、在窗口控制器的 <code>encodeRestorableState(with:)</code> 里存状态、在 restoration class 的静态方法里重建窗口。今天用这个库的 App 想恢复窗口，四件事都得手写，而且库帮不上忙：</p>
+  <ul>
+    <li><strong>coordinator 不在 AppKit 收集状态的对象之列。</strong> AppKit 只收集窗口、窗口的 delegate、窗口控制器和文档的状态（见「前期调研」），coordinator 虽然插在响应链里，也收不到 <code>encodeRestorableState(with:)</code>。</li>
+    <li><strong>恢复入口是静态方法，拿不到 coordinator 的构造方式。</strong> 构造 scene 需要的依赖都在库外，库里没有任何地方能把 identifier 映射回「怎么造这个 scene」。</li>
+    <li><strong>route 不可编码。</strong> <code>Routable</code> 只要求 <code>Sendable</code>（<code>Sources/CocoaCoordinator/Routers/Routable.swift</code>），编不进 <code>NSCoder</code>。</li>
+    <li><strong>仓库里没有任何恢复相关代码</strong>：<code>restorationClass</code>、<code>encodeRestorableState</code>、<code>NSWindowRestoration</code> 在 <code>Sources/</code> 下零匹配。</li>
+  </ul>
+  <p>在这个库里，窗口显示什么由 scene 的 route 决定，所以「存窗口状态」可以归约为「存一个能重建状态的 route」，用户不必逐字段编解码。这是 coordinator 模式在 macOS 上能拿到的实际好处，也是本库相对 UIKit 版 XCoordinator 的差异化能力。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+
+  <h3>改了什么</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增（文本图中的 <code>+</code>）</li>
+    <li><i class="swatch swatch-changed"></i>修改（文本图中的 <code>~</code>）</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="Changed modules">
+    <rect class="group" x="10" y="10" width="980" height="142" rx="10"/>
+    <text class="group-label" x="22" y="30">Package.swift</text>
+    <rect class="box-changed" x="25" y="40" width="465" height="48" rx="6"/>
+    <text x="35" y="59">swift-tools-version 5.9 -&gt; 6.1</text>
+    <text class="caption" x="35" y="78">swiftLanguageModes: [.v5]</text>
+    <rect class="box-added" x="510" y="40" width="450" height="48" rx="6"/>
+    <text x="520" y="59">+ traits: [StateRestoration]</text>
+    <text class="caption" x="520" y="78">default: []</text>
+    <rect class="box-added" x="25" y="96" width="465" height="48" rx="6"/>
+    <text x="35" y="115">+ .package(FrameworkToolbox)</text>
+    <text class="caption" x="35" y="134">ObjCRuntimeToolbox (dynamic, macro-only target)</text>
+    <rect class="box-added" x="510" y="96" width="450" height="48" rx="6"/>
+    <text x="520" y="115">+ CocoaCoordinator -&gt; ObjCRuntimeToolbox</text>
+    <text class="caption" x="520" y="134">when(traits: [StateRestoration])</text>
+
+    <path class="arrow arrow-weak" d="M 960 294 L 982 294 L 982 120 L 962 120"/>
+
+    <g transform="translate(0 70)">
+    <rect class="group" x="10" y="92" width="980" height="300" rx="10"/>
+    <text class="group-label" x="22" y="112">Sources/CocoaCoordinator/</text>
+    <text class="caption" x="240" y="112">every + / ~ below is inside #if StateRestoration</text>
+
+    <rect class="group" x="25" y="120" width="470" height="262" rx="10"/>
+    <text class="group-label" x="37" y="140">Coordinators/</text>
+    <rect class="box-changed" x="40" y="150" width="440" height="58" rx="6"/>
+    <text x="50" y="168">Coordinator.swift</text>
+    <text class="caption" x="50" y="184">canBeRemovedAsChild(): false while a restored scene</text>
+    <text class="caption" x="50" y="198">awaits restoration completion</text>
+    <rect class="box-changed" x="40" y="218" width="440" height="74" rx="6"/>
+    <text x="50" y="236">SceneCoordinator.swift</text>
+    <text class="caption" x="50" y="252">+ restorationIdentifier { didSet: configure window, install hook }</text>
+    <text class="caption" x="50" y="267">+ open var restorationRoute: Route?</text>
+    <text class="caption" x="50" y="282">performTransition completion: invalidateRestorableState()</text>
+    <rect class="box-changed" x="40" y="302" width="440" height="44" rx="6"/>
+    <text x="50" y="320">AppCoordinator.swift</text>
+    <text class="caption" x="50" y="336">+ registerSceneRestoration(_:routeType:makeScene:)</text>
+
+    <rect class="group" x="515" y="120" width="460" height="262" rx="10"/>
+    <text class="group-label" x="527" y="140">+ Restoration/</text>
+    <rect class="box-added" x="530" y="150" width="430" height="44" rx="6"/>
+    <text x="540" y="168">SceneRestorationCoding.swift</text>
+    <text class="caption" x="540" y="184">route &lt;-&gt; NSData, archive key</text>
+    <rect class="box-added" x="530" y="202" width="430" height="44" rx="6"/>
+    <text x="540" y="220">SceneRestorationEncodingHook.swift</text>
+    <text class="caption" x="540" y="236">@DynamicSubclassHook(of: NSWindowController.self)</text>
+    <rect class="box-added" x="530" y="254" width="430" height="44" rx="6"/>
+    <text x="540" y="272">SceneRestorationRegistry.swift</text>
+    <text class="caption" x="540" y="288">identifier -&gt; (NSCoder) -&gt; NSWindow?</text>
+    <rect class="box-added" x="530" y="306" width="430" height="58" rx="6"/>
+    <text x="540" y="324">SceneRestorationHandler.swift</text>
+    <text class="caption" x="540" y="340">@objc(CocoaCoordinatorSceneRestorationHandler),</text>
+    <text class="caption" x="540" y="355">NSWindowRestoration</text>
+    </g>
+  </svg>
+  </div>
+  <p class="figure-caption"><code>Sources/CocoaCoordinator/</code> 下所有新增与修改都在 <code>#if StateRestoration</code> 里。虚线箭头：编码 hook 用 FrameworkToolbox 的 <code>@DynamicSubclassHook</code>，这条依赖只在开启 trait 时生效（见改动地图 <code>Package.swift</code> 一行）。</p>
+
+  <h3>编码（退出前，或存档被标记过期之后）</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增（文本图中的 <code>+</code>）</li>
+    <li><i class="swatch swatch-kept"></i>调用与步骤（文本图中无增改标记）</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 480" role="img" aria-label="Encode flow">
+    <rect class="box-kept" x="20" y="20" width="120" height="34" rx="6"/><text x="30" y="42">AppKit</text>
+    <rect class="box-kept" x="60" y="74" width="560" height="46" rx="6"/>
+    <text x="70" y="92">windowController.encodeRestorableState(with: coder)</text>
+    <text class="caption" x="70" y="110">isa = _ObjCRuntimeToolbox_CocoaCoordinator_&lt;Class&gt;_SceneRestoration</text>
+    <rect class="box-added" x="100" y="140" width="520" height="34" rx="6"/>
+    <text x="110" y="162">SceneRestorationEncodingHook.encodeRestorableState(_:)</text>
+    <rect class="box-kept" x="140" y="196" width="380" height="46" rx="6"/>
+    <text x="150" y="214">callSuper(coder)</text>
+    <text class="caption" x="150" y="232">user's own override, then NSWindowController</text>
+    <rect class="box-kept" x="140" y="262" width="300" height="34" rx="6"/>
+    <text x="150" y="284">MainActor.assumeIsolated</text>
+    <rect class="box-kept" x="180" y="316" width="360" height="34" rx="6"/>
+    <text x="190" y="338">associated encoder closure (weak scene)</text>
+    <rect class="box-kept" x="220" y="370" width="400" height="34" rx="6"/>
+    <text x="230" y="392">scene.restorationRoute -&gt; JSONEncoder -&gt; NSData</text>
+    <rect class="box-kept" x="260" y="424" width="480" height="34" rx="6"/>
+    <text x="270" y="446">coder.encode(data, forKey: SceneRestorationCoding.routeKey)</text>
+
+    <path class="arrow" d="M 40 54 L 40 97 L 60 97"/>
+    <path class="arrow" d="M 80 120 L 80 157 L 100 157"/>
+    <path class="arrow" d="M 120 174 L 120 219 L 140 219"/>
+    <path class="arrow" d="M 120 174 L 120 279 L 140 279"/>
+    <path class="arrow" d="M 160 296 L 160 333 L 180 333"/>
+    <path class="arrow" d="M 200 350 L 200 387 L 220 387"/>
+    <path class="arrow" d="M 240 404 L 240 441 L 260 441"/>
+  </svg>
+  </div>
+
+  <h3>恢复（重启，在 <code>willFinishLaunching</code> 与 <code>didFinishRestoringWindows</code> 之间）</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增（文本图中的 <code>+</code>）</li>
+    <li><i class="swatch swatch-kept"></i>调用与步骤（文本图中无增改标记）</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 750" role="img" aria-label="Restore flow">
+    <rect class="box-kept" x="20" y="20" width="120" height="34" rx="6"/><text x="30" y="42">AppKit</text>
+    <rect class="box-added" x="60" y="74" width="600" height="34" rx="6"/>
+    <text x="70" y="96">SceneRestorationHandler.restoreWindow(withIdentifier:state:completionHandler:)</text>
+    <rect class="box-added" x="100" y="128" width="400" height="34" rx="6"/>
+    <text x="110" y="150">SceneRestorationRegistry.entry(for: identifier)</text>
+    <rect class="box-kept" x="140" y="182" width="340" height="34" rx="6"/>
+    <text x="150" y="204">none -&gt; completionHandler(nil, nil)</text>
+    <rect class="box-kept" x="140" y="236" width="160" height="34" rx="6"/>
+    <text x="150" y="258">entry(state)</text>
+    <rect class="box-kept" x="180" y="290" width="380" height="46" rx="6"/>
+    <text x="190" y="308">decode NSData -&gt; JSONDecoder -&gt; SceneRoute?</text>
+    <text class="caption" x="190" y="326">failure -&gt; nil</text>
+    <rect class="box-kept" x="180" y="352" width="380" height="46" rx="6"/>
+    <text x="190" y="370">makeScene(restoredRoute)</text>
+    <text class="caption" x="190" y="388">user closure</text>
+    <rect class="box-kept" x="220" y="414" width="440" height="46" rx="6"/>
+    <text x="230" y="432">SceneCoordinator.init(windowController:initialRoute:)</text>
+    <text class="caption" x="230" y="450">runs the route synchronously</text>
+    <rect class="box-kept" x="180" y="476" width="380" height="34" rx="6"/>
+    <text x="190" y="498">appCoordinator.addChild(scene)</text>
+    <rect class="box-kept" x="180" y="526" width="380" height="34" rx="6"/>
+    <text x="190" y="548">scene.isAwaitingRestorationCompletion = true</text>
+    <rect class="box-kept" x="180" y="576" width="440" height="34" rx="6"/>
+    <text x="190" y="598">completionHandler(scene.windowController.window, nil)</text>
+
+    <rect class="box-kept" x="20" y="644" width="420" height="34" rx="6"/>
+    <text x="30" y="666">NSApplication.didFinishRestoringWindowsNotification</text>
+    <rect class="box-kept" x="60" y="698" width="640" height="34" rx="6"/>
+    <text x="70" y="720">next main-actor turn: clear isAwaitingRestorationCompletion on every restored scene</text>
+
+    <path class="arrow" d="M 40 54 L 40 91 L 60 91"/>
+    <path class="arrow" d="M 80 108 L 80 145 L 100 145"/>
+    <path class="arrow" d="M 120 162 L 120 199 L 140 199"/>
+    <path class="arrow" d="M 120 162 L 120 253 L 140 253"/>
+    <path class="arrow" d="M 160 270 L 160 313 L 180 313"/>
+    <path class="arrow" d="M 160 270 L 160 375 L 180 375"/>
+    <path class="arrow" d="M 200 398 L 200 437 L 220 437"/>
+    <path class="arrow" d="M 160 270 L 160 493 L 180 493"/>
+    <path class="arrow" d="M 160 270 L 160 543 L 180 543"/>
+    <path class="arrow" d="M 160 270 L 160 593 L 180 593"/>
+    <path class="arrow" d="M 40 678 L 40 715 L 60 715"/>
+  </svg>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>tools 版本 5.9 → 6.1，加 <code>swiftLanguageModes: [.v5]</code>；声明 trait <code>StateRestoration</code> 与 <code>.default(enabledTraits: [])</code>；加 FrameworkToolbox 依赖（本地路径优先、远端 <code>from: "0.21.0"</code>，沿用 UXKitCoordinator 的 <code>package(local:remote:)</code> 写法）；<code>CocoaCoordinator</code> target 以 <code>condition: .when(traits: ["StateRestoration"])</code> 依赖 <code>ObjCRuntimeToolbox</code></td><td>功能可选，不开启就不拉依赖</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Restoration/SceneRestorationCoding.swift</code> · <code>SceneRestorationCoding</code></td><td><span class="tag tag-added">新增</span></td><td>存档 key、route 与 <code>NSData</code> 互转（<code>JSONEncoder</code> / <code>JSONDecoder</code>，安全解码 <code>decodeObject(of: NSData.self, forKey:)</code>）</td><td>编码与恢复两端共用一套格式</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Restoration/SceneRestorationEncodingHook.swift</code> · <code>SceneRestorationEncodingHook</code></td><td><span class="tag tag-added">新增</span></td><td><code>@DynamicSubclassHook(of: NSWindowController.self, prefix: "CocoaCoordinator", suffix: "SceneRestoration")</code>，覆写 <code>encodeRestorableStateWithCoder:</code>；窗口控制器上的关联对象保存弱引用编码闭包</td><td>AppKit 只向窗口控制器要状态</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Coordinators/SceneCoordinator.swift</code> · <code>SceneCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>restorationIdentifier</code>（<code>didSet</code> 时配置窗口、装 hook）、<code>restorationRoute</code>；<code>deinit</code> 卸 hook；<code>performTransition</code> 完成时标记存档过期</td><td>scene 声明可恢复、给出 route</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Restoration/SceneRestorationRegistry.swift</code> · <code>SceneRestorationRegistry</code></td><td><span class="tag tag-added">新增</span></td><td>internal，<code>[NSUserInterfaceItemIdentifier: Entry]</code>，<code>Entry</code> 是 <code>(NSCoder) -&gt; NSWindow?</code>；记录恢复流程是否已结束</td><td>静态恢复入口要有地方查</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Restoration/SceneRestorationHandler.swift</code> · <code>SceneRestorationHandler</code></td><td><span class="tag tag-added">新增</span></td><td><code>@objc(CocoaCoordinatorSceneRestorationHandler) final class SceneRestorationHandler: NSObject, NSWindowRestoration</code></td><td>AppKit 的恢复入口</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Coordinators/AppCoordinator.swift</code> · <code>AppCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>registerSceneRestoration(_:routeType:makeScene:)</code></td><td>注册构造闭包，并由 app coordinator 持有恢复出的 scene</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Coordinators/SceneCoordinator.swift</code> · <code>SceneCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>internal 标记 <code>isAwaitingRestorationCompletion</code>，恢复流程结束后的下一个主线程轮次清除</td><td>窗口上屏前不被移除</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Coordinators/Coordinator.swift</code> · <code>canBeRemovedAsChild()</code></td><td><span class="tag tag-changed">修改</span></td><td>带标记的 scene 返回 <code>false</code></td><td>同上</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/CocoaCoordinatorTests/SceneRestorationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>编码、恢复、注册表、等待上屏的测试（<code>NSKeyedArchiver</code> 充当 coder，无需上屏）；整文件包在 <code>#if StateRestoration</code> 里</td><td>锁住行为；trait 关闭时测试 target 照常编译</td><td class="numeric">2–4</td></tr>
+      <tr><td><code>Tests/CocoaCoordinatorTests/TestSupport.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>可编码的测试 route、可恢复的测试 scene</td><td>测试替身</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/CocoaCoordinator/Restoration/*.swift</code>、<code>SceneCoordinator.swift</code>、<code>AppCoordinator.swift</code>、<code>Coordinator.swift</code> 中的新增部分</td><td><span class="tag tag-changed">修改</span></td><td>整文件或新增成员包在 <code>#if StateRestoration</code> 里</td><td>trait 关闭时不编译</td><td class="numeric">2–4</td></tr>
+      <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「State restoration」一节，含开启 trait 的写法（SwiftPM 与 Xcode 26.4 面板）</td><td>使用方需要知道怎么接</td><td class="numeric">6</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>构建命令补 <code>--traits StateRestoration</code> 的变体；架构与不变量：restoration class 的 Objective-C 类名不得改、hook 必须在 KVO 之前装、注册必须早于 AppKit 恢复窗口、恢复代码一律留在 trait 判断里</td><td>维护时会踩</td><td class="numeric">6</td></tr>
+      <tr><td><code>docs/StateRestorationAndDocumentPlan.md</code></td><td><span class="tag tag-changed">修改</span></td><td>第一节开头注明已由本提案取代</td><td>避免两份方案并存</td><td class="numeric">现在</td></tr>
+      <tr><td><code>docs/Evolutions/README.md</code></td><td><span class="tag tag-added">新增</span></td><td>提案索引与项目类型</td><td>提案流程要求</td><td class="numeric">现在</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong>scene 声明自己可恢复。</strong> <code>SceneCoordinator</code> 新增可写属性 <code>restorationIdentifier</code>。设了值，库就给根窗口设 <code>identifier</code>、<code>restorationClass</code>、<code>isRestorable</code>，并在根窗口控制器上装编码 hook。</li>
+    <li><strong>子类给出要存的 route。</strong> <code>SceneCoordinator</code> 新增 <code>open var restorationRoute: Route?</code>，默认 <code>nil</code>：只恢复窗口本身（位置、大小、标签页），内容来自构造闭包里的默认 route。只有 <code>Route</code> 遵守 <code>Codable</code> 时才会被存下。</li>
+    <li><strong>编码由 hook 完成。</strong> hook 替换窗口控制器实例的 <code>encodeRestorableStateWithCoder:</code>：先 <code>callSuper</code>，再把 <code>restorationRoute</code> 用 <code>JSONEncoder</code> 编成 <code>Data</code>，以固定 key 写进 coder。</li>
+    <li><strong>转场完成后自动标记存档过期。</strong> 开启恢复的 scene 每次转场完成都调 <code>rootWindowController.invalidateRestorableState()</code>。route 之外的状态变了（比如列表里的选中项），由用户自己调这个 AppKit 方法。</li>
+    <li><strong>在 <code>AppCoordinator</code> 上注册构造闭包。</strong> <code>registerSceneRestoration(_:routeType:makeScene:)</code> 把 identifier 绑到「给一个可选的 route，返回一个 scene」的闭包上，route 类型在注册时就确定，所以解码是强类型的。</li>
+    <li><strong>恢复入口。</strong> 库的 restoration class 查注册表、解码 route（失败就当作 <code>nil</code>）、调用构造闭包、把 scene 加为 <code>AppCoordinator</code> 的子节点，再把窗口交给 AppKit。</li>
+    <li><strong>等待上屏期间不移除。</strong> 恢复出的 scene 在恢复流程结束前不参与子节点的自动移除，避免窗口还没上屏就被释放。</li>
+    <li><strong>route 直接用 <code>Codable</code> 约束</strong>，不另设 <code>RestorableRoute</code> 协议。</li>
+    <li><strong>整个功能挂在 package trait <code>StateRestoration</code> 下，默认关闭。</strong> 对 FrameworkToolbox 的依赖只在开启时生效；第 1–7 条的代码（包括 <code>SceneCoordinator</code>、<code>AppCoordinator</code> 上新增的公开成员）都包在 <code>#if StateRestoration</code> 里。不开启的使用方编译出的库与今天相同。</li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">非目标</p>
+    <ul>
+      <li>NSDocument 窗口：它们由 <code>NSDocumentController</code> 恢复，另行处理（前置设计第二节）。</li>
+      <li>恢复整棵 coordinator 树：子 coordinator 在重放 route 时自然重建。</li>
+      <li>恢复 sheet、popover、模态窗口。</li>
+      <li>自动追踪 route 之外的界面状态。</li>
+      <li>原方案里的 <code>currentRoute</code> 记录：要存的 route 改由子类给出，不再需要它。</li>
+      <li>把现有的 <code>os.Logger</code> 日志换成 FrameworkToolbox 的日志宏：另起改动。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+
+  <details open>
+    <summary>trait 与 manifest</summary>
+    <div class="details-body">
+      <p>本库的 <code>Package.swift</code>（只列变化的部分）：</p>
+<pre><code><span class="token-comment">// swift-tools-version:6.1</span>
+
+<span class="token-keyword">let</span> package = <span class="token-type">Package</span>(
+    name: <span class="token-string">"CocoaCoordinator"</span>,
+    platforms: [.macOS(.v11)],
+    products: [ <span class="token-comment">/* unchanged */</span> ],
+    traits: [
+        .trait(
+            name: <span class="token-string">"StateRestoration"</span>,
+            description: <span class="token-string">"Restores SceneCoordinator windows through AppKit state restoration. Adds a dependency on FrameworkToolbox."</span>
+        ),
+        .default(enabledTraits: []),
+    ],
+    dependencies: [
+        .package(url: <span class="token-string">"https://github.com/ReactiveX/RxSwift"</span>, from: <span class="token-string">"6.0.0"</span>),
+        .package(
+            local: .package(path: <span class="token-string">"../../Multi/FrameworkToolbox"</span>, isRelative: <span class="token-keyword">true</span>, isEnabled: <span class="token-keyword">true</span>),
+            remote: .package(url: <span class="token-string">"https://github.com/Mx-Iris/FrameworkToolbox"</span>, from: <span class="token-string">"0.21.0"</span>)
+        ),
+    ],
+    targets: [
+        .target(
+            name: <span class="token-string">"CocoaCoordinator"</span>,
+            dependencies: [
+                .product(
+                    name: <span class="token-string">"ObjCRuntimeToolbox"</span>,
+                    package: <span class="token-string">"FrameworkToolbox"</span>,
+                    condition: .when(traits: [<span class="token-string">"StateRestoration"</span>])
+                ),
+            ]
+        ),
+        <span class="token-comment">// RxCocoaCoordinator and the test target unchanged</span>
+    ],
+    swiftLanguageModes: [.v5]
+)</code></pre>
+      <p>使用方开启：</p>
+<pre><code>.package(url: <span class="token-string">"https://github.com/Mx-Iris/CocoaCoordinator"</span>, from: <span class="token-string">"&lt;next minor&gt;"</span>, traits: [<span class="token-string">"StateRestoration"</span>])</code></pre>
+      <p>Xcode App 工程在 Package Dependencies 面板里勾选 <code>StateRestoration</code>（Xcode 26.4 起）。本仓库自己开发时用 <code>swift build --traits StateRestoration</code> / <code>swift test --traits StateRestoration</code>。</p>
+      <p>源码里，<code>Restoration/</code> 下每个文件整体包在 <code>#if StateRestoration</code> … <code>#endif</code> 里，<code>SceneCoordinator</code>、<code>AppCoordinator</code>、<code>Coordinator</code> 里新增的成员和判断也各自包在里面。</p>
+    </div>
+  </details>
+
+  <details open>
+    <summary>使用方的三个调用点</summary>
+    <div class="details-body">
+      <p>最简单——只恢复窗口本身，内容走默认 route：</p>
+<pre><code><span class="token-keyword">let</span> scene = <span class="token-type">InspectorSceneCoordinator</span>(windowController: <span class="token-type">InspectorWindowController</span>(), initialRoute: .overview)
+scene.restorationIdentifier = <span class="token-string">"Inspector"</span></code></pre>
+      <p>最常见——子类给出要存的 route：</p>
+<pre><code><span class="token-keyword">enum</span> <span class="token-type">LibraryRoute</span>: <span class="token-type">Routable</span>, <span class="token-type">Codable</span> {
+    <span class="token-keyword">case</span> list
+    <span class="token-keyword">case</span> detail(itemID: <span class="token-type">UUID</span>)
+    <span class="token-keyword">case</span> showSettingsSheet
+}
+
+<span class="token-keyword">final class</span> <span class="token-type">LibrarySceneCoordinator</span>: <span class="token-type">SceneCoordinator</span>&lt;<span class="token-type">LibraryRoute</span>, <span class="token-type">BasicSceneTransition</span>&gt; {
+    <span class="token-keyword">private var</span> selectedItemID: <span class="token-type">UUID</span>?
+
+    <span class="token-keyword">override var</span> restorationRoute: <span class="token-type">LibraryRoute</span>? {
+        selectedItemID.map { .detail(itemID: $0) } ?? .list
+    }
+}</code></pre>
+      <p>启动时注册（必须早于 AppKit 恢复窗口，即最迟在 <code>applicationWillFinishLaunching(_:)</code> 里）：</p>
+<pre><code><span class="token-keyword">func</span> applicationWillFinishLaunching(<span class="token-keyword">_</span> notification: <span class="token-type">Notification</span>) {
+    appCoordinator.registerSceneRestoration(<span class="token-string">"Library"</span>, routeType: <span class="token-type">LibraryRoute</span>.<span class="token-keyword">self</span>) { restoredRoute <span class="token-keyword">in</span>
+        <span class="token-keyword">let</span> scene = <span class="token-type">LibrarySceneCoordinator</span>(
+            windowController: <span class="token-type">LibraryWindowController</span>(),
+            initialRoute: restoredRoute ?? .list
+        )
+        scene.restorationIdentifier = <span class="token-string">"Library"</span>
+        <span class="token-keyword">return</span> scene
+    }
+}</code></pre>
+    </div>
+  </details>
+
+  <details open>
+    <summary>公开 API</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">// SceneCoordinator.swift</span>
+<span class="token-keyword">open class</span> <span class="token-type">SceneCoordinator</span>&lt;Route: <span class="token-type">Routable</span>, Transition: <span class="token-type">TransitionProtocol</span>&gt;: <span class="token-type">Coordinator</span>&lt;Route, Transition&gt;, <span class="token-type">WindowPresentable</span>
+    <span class="token-keyword">where</span> Transition.WindowController: <span class="token-type">NSWindowController</span>, Transition.ViewController: <span class="token-type">NSViewController</span> {
+
+    <span class="token-comment">/// Identifies the scene's window to AppKit state restoration.
+    ///
+    /// Setting it marks the root window restorable, points its restoration class at
+    /// the library, and starts saving `restorationRoute` with the window's state. The
+    /// same identifier must be registered with
+    /// `AppCoordinator.registerSceneRestoration(_:routeType:makeScene:)`.
+    /// Setting it loads the root window if it is not loaded yet.</span>
+    <span class="token-keyword">public var</span> restorationIdentifier: <span class="token-type">NSUserInterfaceItemIdentifier</span>? { <span class="token-keyword">didSet</span> { … } }
+
+    <span class="token-comment">/// The route that rebuilds the window's current content when the app relaunches.
+    ///
+    /// Return the route that leads to the current state, not the route that ran
+    /// last: routes are commands, and the last one may have been a dismissal or a
+    /// sheet. `nil`, the default, restores only the window itself; its content then
+    /// comes from the route the registered closure passes to the initializer. Saved
+    /// only when `Route` conforms to `Codable`.</span>
+    <span class="token-keyword">open var</span> restorationRoute: Route? { <span class="token-keyword">nil</span> }
+}
+
+<span class="token-comment">// AppCoordinator.swift</span>
+<span class="token-keyword">extension</span> <span class="token-type">AppCoordinator</span> {
+    <span class="token-comment">/// Registers how to rebuild a restorable scene when AppKit restores its window.
+    ///
+    /// Call it before AppKit restores windows — no later than
+    /// `applicationWillFinishLaunching(_:)`. The closure receives the decoded
+    /// `restorationRoute`, or `nil` when none was saved or it no longer decodes, and
+    /// returns the scene; the app coordinator adds the scene as a child.</span>
+    <span class="token-keyword">public func</span> registerSceneRestoration&lt;SceneRoute: <span class="token-type">Routable</span> &amp; <span class="token-type">Codable</span>&gt;(
+        <span class="token-keyword">_</span> identifier: <span class="token-type">NSUserInterfaceItemIdentifier</span>,
+        routeType: SceneRoute.<span class="token-type">Type</span> = SceneRoute.<span class="token-keyword">self</span>,
+        makeScene: <span class="token-macro">@escaping</span> <span class="token-macro">@MainActor</span> (<span class="token-keyword">_</span> restoredRoute: SceneRoute?) -&gt; <span class="token-keyword">any</span> <span class="token-type">WindowPresentable</span> &amp; <span class="token-type">Coordinating</span>
+    )
+}</code></pre>
+      <p>先例：<code>restorationIdentifier</code> 对应 UIKit 的 <code>UIViewController.restorationIdentifier</code>，类型取 AppKit 窗口标识用的 <code>NSUserInterfaceItemIdentifier</code>；<code>register…(_:…:)</code> 的形状对应 AppKit 的 <code>NSCollectionView.register(_:forItemWithIdentifier:)</code> 一类按 identifier 注册的 API。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>编码 hook</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@DynamicSubclassHook</span>(of: <span class="token-type">NSWindowController</span>.<span class="token-keyword">self</span>, prefix: <span class="token-string">"CocoaCoordinator"</span>, suffix: <span class="token-string">"SceneRestoration"</span>)
+<span class="token-keyword">struct</span> <span class="token-type">SceneRestorationEncodingHook</span> {
+    <span class="token-macro">@DynamicSubclassOverride</span>(<span class="token-string">"encodeRestorableStateWithCoder:"</span>)
+    <span class="token-keyword">func</span> encodeRestorableState(<span class="token-keyword">_</span> coder: <span class="token-type">NSCoder</span>) {
+        callSuper(coder)
+        <span class="token-type">MainActor</span>.assumeIsolated {
+            <span class="token-type">SceneRestorationCoding</span>.encodeRoute(of: base, into: coder)
+        }
+    }
+}</code></pre>
+      <ul>
+        <li><strong>scene 怎么被找到</strong>：<code>restorationIdentifier</code> 的 <code>didSet</code> 用 <code>objc_setAssociatedObject</code> 在窗口控制器上挂一个盒子，里面是弱引用 scene 的编码闭包 <code>@MainActor () -&gt; Data?</code>。scene 是泛型类，闭包把类型擦掉。</li>
+        <li><strong>编码</strong>：<code>restorationRoute</code> 为 <code>nil</code>，或 <code>Route</code> 不遵守 <code>Encodable</code>（<code>as? any Encodable</code> 判断），就什么都不写。</li>
+        <li><strong>装与卸</strong>：只给设了 <code>restorationIdentifier</code> 的 scene 装；改成 <code>nil</code> 或 scene 释放时卸。<code>install</code> / <code>uninstall</code> 是引用计数的，同一个窗口控制器被两个 scene 用时不会提前恢复 isa。</li>
+        <li><strong>KVO</strong>：装之前看 <code>object_getClass(windowController)</code> 的类名，以 <code>NSKVONotifying_</code> 开头就不装，打一条 fault 日志（窗口本身仍会恢复，只是不存 route），不触发 DynamicSubclass 的 <code>assertionFailure</code>。</li>
+        <li><strong>主线程</strong>：AppKit 在主线程调这个方法；hook 方法不能标 <code>@MainActor</code>，所以在方法体里用 <code>MainActor.assumeIsolated</code>。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>窗口配置</summary>
+    <div class="details-body">
+      <p><code>restorationIdentifier</code> 设为非 <code>nil</code> 时：</p>
+<pre><code><span class="token-keyword">let</span> window = rootWindowController.window        <span class="token-comment">// loads the window</span>
+window?.identifier = restorationIdentifier
+window?.restorationClass = <span class="token-type">SceneRestorationHandler</span>.<span class="token-keyword">self</span>
+window?.isRestorable = <span class="token-keyword">true</span></code></pre>
+      <p>设回 <code>nil</code> 时把 <code>restorationClass</code> 清掉、<code>isRestorable</code> 设为 <code>false</code>。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>恢复入口与注册表</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@objc</span>(CocoaCoordinatorSceneRestorationHandler)
+<span class="token-keyword">final class</span> <span class="token-type">SceneRestorationHandler</span>: <span class="token-type">NSObject</span>, <span class="token-type">NSWindowRestoration</span> {
+    <span class="token-keyword">static func</span> restoreWindow(
+        withIdentifier identifier: <span class="token-type">NSUserInterfaceItemIdentifier</span>,
+        state: <span class="token-type">NSCoder</span>,
+        completionHandler: <span class="token-macro">@escaping</span> (<span class="token-type">NSWindow</span>?, (<span class="token-keyword">any</span> <span class="token-type">Error</span>)?) -&gt; <span class="token-type">Void</span>
+    ) {
+        completionHandler(<span class="token-type">SceneRestorationRegistry</span>.shared.restoreWindow(withIdentifier: identifier, state: state), <span class="token-keyword">nil</span>)
+    }
+}</code></pre>
+      <ul>
+        <li><strong>类名不能改。</strong> AppKit 把 restoration class 的名字存进存档，改名后旧存档就找不到入口。用显式的 <code>@objc(...)</code> 名字把它与 Swift 模块名、类型名脱钩。</li>
+        <li><strong>注册表</strong>是 <code>@MainActor</code> 的单例，键是 identifier，值是注册时就绑定了 route 类型的闭包 <code>(NSCoder) -&gt; NSWindow?</code>。闭包弱引用 <code>AppCoordinator</code>；<code>AppCoordinator</code> 已释放时按「识别不了」处理。</li>
+        <li><strong>解码失败</strong>（比如新版本改了 route 的枚举）按 <code>nil</code> route 处理并打日志，窗口照常恢复，内容走默认 route。</li>
+        <li><strong>注册太晚</strong>：注册表观察 <code>didFinishRestoringWindows</code>，之后再注册在 DEBUG 下 <code>assertionFailure</code>，提示要在 <code>applicationWillFinishLaunching(_:)</code> 之前注册。</li>
+        <li><strong>同一个 identifier 注册两次</strong>：后一次覆盖前一次，DEBUG 下 <code>assertionFailure</code>。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>等待上屏期间不移除</summary>
+    <div class="details-body">
+      <ul>
+        <li>恢复入口建出的 scene 加为 <code>AppCoordinator</code> 的子节点，同时设上 <code>isAwaitingRestorationCompletion</code>。</li>
+        <li><code>canBeRemovedAsChild()</code> 对带这个标记的 scene 返回 <code>false</code>。</li>
+        <li>注册表收到 <code>NSApplication.didFinishRestoringWindowsNotification</code> 后，在下一个主线程轮次清掉所有标记。之后窗口没上屏的 scene，在下一次转场时照常被移除。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>标记存档过期</summary>
+    <div class="details-body">
+      <p><code>SceneCoordinator.performTransition</code> 的完成回调里，<code>restorationIdentifier</code> 不为 <code>nil</code> 时调 <code>rootWindowController.invalidateRestorableState()</code>。放在库自己已经覆写的 <code>performTransition</code> 里，而不是 <code>completeTransition(for:)</code>，因为后者是用户常覆写的方法，用户忘了调 super 就不会标记。</p>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+
+  <div class="callout callout-warning">
+    <p class="callout-title">尚未验证（推测）</p>
+    <ul>
+      <li>AppKit 真实退出时，<code>encodeRestorableState(with:backgroundQueue:)</code> 的默认实现会不会再调 <code>encodeRestorableState(with:)</code>。如果不会，hook 要连同这个变体一起覆写。步骤 5 手测确认。</li>
+      <li>恢复出的窗口具体在哪一刻上屏。步骤 4 的「等待上屏期间不移除」按「<code>didFinishRestoringWindows</code> 之后的下一个主线程轮次」收尾，步骤 5 手测确认这个时机足够晚。</li>
+    </ul>
+  </div>
+
+  <details>
+    <summary>AppKit 的契约（macOS 27.2 SDK，<code>AppKit.framework/Headers/NSWindowRestoration.h</code>）</summary>
+    <div class="details-body">
+      <ul>
+        <li>恢复入口 <code>+restoreWindowWithIdentifier:state:completionHandler:</code> 标了 <code>NS_SWIFT_UI_ACTOR</code>，在 Swift 里是 <code>@MainActor</code>。</li>
+        <li>传给恢复入口的 coder 是「the combined restorable state of the window, its delegate, the window controller, and any document」。<strong>窗口控制器存下的数据在恢复入口里就能解出来</strong>，不必等 AppKit 之后再调新窗口控制器的 <code>restoreState(with:)</code>。</li>
+        <li>完成回调「may invoke the completion handler before or after the method returns, and on any queue」；恢复时「not necessary or recommended … to order restored windows onscreen」——上屏由 AppKit 决定（窗口可能是最小化的）。</li>
+        <li>识别不了的窗口，应以 <code>nil</code> 窗口调用完成回调。</li>
+        <li><code>encodeRestorableStateWithCoder:</code> 在主线程调用，覆写时要调 super；另有 10.13 起的 <code>encodeRestorableStateWithCoder:backgroundQueue:</code> 变体。</li>
+        <li><code>isRestorable</code> 对带标题栏的窗口默认为 <code>YES</code>。</li>
+        <li><code>NSApplicationDidFinishRestoringWindowsNotification</code> 在所有完成回调调用之后发出；它总在 <code>NSApplicationWillFinishLaunching</code> 之后，可能在 <code>NSApplicationDidFinishLaunching</code> 之前或之后。</li>
+        <li><code>-[NSWindowController setDocument:]</code> 会把窗口的 restoration class 设成 <code>NSDocumentController</code>：<strong>文档窗口走另一条恢复路径</strong>，与本提案互不干扰。</li>
+        <li>窗口 delegate 另有 <code>window(_:willEncodeRestorableState:)</code> / <code>window(_:didDecodeRestorableState:)</code>（<code>NSWindow.h:892</code>、<code>896</code>）。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>现状代码</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>Coordinator.init(initialRoute:)</code> 在初始化器里同步执行初始 route 的转场（<code>Sources/CocoaCoordinator/Coordinators/Coordinator.swift:15</code>）。</li>
+        <li><code>SceneCoordinator.init(windowController:initialRoute:)</code>（<code>SceneCoordinator.swift:14</code>）持有 <code>rootWindowController</code>，并注册了窗口关闭的通知观察（<code>SceneCoordinator.swift:53</code>）。</li>
+        <li>子 coordinator 的自动移除：<code>removeChildrenIfNeeded()</code>（<code>Coordinator.swift:80</code>）经 <code>canBeRemovedAsChild()</code>（<code>Coordinator.swift:158</code>）判断；scene 一侧看已加载窗口的 <code>isVisible || isMiniaturized || sheetParent != nil</code>（<code>WindowPresentable.swift</code>）。<strong>AppKit 还没让它上屏的窗口会被判为可移除。</strong></li>
+        <li><code>AppCoordinator</code> 在每次转场前把转场里的 coordinator 加为子节点（<code>AppCoordinator.swift:17</code>）。</li>
+        <li>库约定从不碰窗口的 delegate（<code>CLAUDE.md</code> 中 <code>runModal</code> 一条）。</li>
+        <li>现有日志是手写的 <code>os.Logger</code>（<code>Sources/CocoaCoordinator/Utils/Logging.swift:3</code>）。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>FrameworkToolbox 的 <code>ObjCRuntimeToolbox</code>（0.21.0，本机 <code>Personal/Library/Multi/FrameworkToolbox</code>）</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>@DynamicSubclassHook(of:prefix:suffix:adopts:)</code> 加 <code>@DynamicSubclassOverride(_:)</code>：按实例换 isa，生成引用计数的 <code>install(on:)</code> / <code>uninstall(from:)</code>，方法体里用 <code>callSuper(...)</code> 调原实现（<code>Sources/ObjCRuntimeToolbox/DynamicSubclassHookMacro.swift</code>）。</li>
+        <li>动态子类派生自 <code>DynamicSubclass.originalClass(of:)</code>，即<strong>实例的真实类</strong>；用户自己在窗口控制器子类里覆写的 <code>encodeRestorableState(with:)</code> 仍经 <code>callSuper</code> 调到。</li>
+        <li>拒绝装在已被 KVO 观察的实例上：检测到 <code>NSKVONotifying_</code> 前缀就打日志，DEBUG 下 <code>assertionFailure</code>（<code>DynamicSubclass.swift:436</code>–<code>450</code>）。</li>
+        <li>hook 方法不能标 <code>@MainActor</code>，容器在没有隔离的上下文里被调用；selector 的首个参数标签不是 <code>_</code> 时，要显式写 selector。</li>
+        <li>产品 <code>ObjCRuntimeToolbox</code> 是 <code>.dynamic</code> 库，target 只依赖宏插件（宏经 swift-syntax 编译）；包的 tools 版本 6.2，最低 macOS 10.15。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>Package trait（SE-0450 原文、SwiftPM 与 Xcode 发布记录）</summary>
+    <div class="details-body">
+      <ul>
+        <li>SE-0450「Package traits」在 Swift 6.1 实现。包在 manifest 里用 <code>traits:</code> 声明 trait，用 <code>.default(enabledTraits:)</code> 定默认开启哪些；target 依赖写 <code>.product(name:package:condition: .when(traits: [...]))</code>；代码里用 <code>#if &lt;TraitName&gt;</code> 判断。</li>
+        <li>使用方开启：<code>.package(url:from:traits: ["StateRestoration"])</code>；命令行用 <code>--traits &lt;名字&gt;</code>、<code>--enable-all-traits</code>、<code>--disable-default-traits</code>（本机 Swift 6.4.2 的 <code>swift build --help</code> 已核对）。</li>
+        <li>SE-0450 原文说 trait 只在依赖解析之后才起作用，没开启的可选依赖仍会被拉取；SwiftPM #8852（2025-07，回合进 6.2）改为「trait 保护的依赖不参与解析」。6.4.x 又修了几处边角：依赖经 <code>path:</code> 或 <code>branch:</code> 引入、或者 trait 请求来自更深层的包时，解析可能失败（#10755、#10754）。</li>
+        <li>Xcode 26.4 起可以在 Package Dependencies 面板里给依赖开启 trait（发布说明 141748785），App 工程也能用。</li>
+        <li>SE-0450：生成文档时只看得到实际编译的代码，文档工具应开启全部 trait。</li>
+        <li>swift-tools-version 升到 6.x 后，target 默认按 Swift 6 语言模式编译；本库现在是 5.9、Swift 5 模式，要用 <code>swiftLanguageModes: [.v5]</code> 保持原样（推测，步骤 1 构建时确认）。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>被证伪或放弃的假设</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>协议做不到自动转发编码调用。</strong> AppKit 通过 Objective-C 方法表调 <code>encodeRestorableState(with:)</code>，协议扩展里的同名方法进不了这张表，也不能标 <code>@objc</code>。原因与 <a href="../PresentationCallbackDispatch.md"><code>PresentationCallbackDispatch.md</code></a> 记录的回调失效相同。</li>
+        <li><strong>「重放最后一个完成的 route」不能代表窗口状态。</strong> route 是命令，最后一个可能是 <code>.dismiss</code>、切换侧栏或弹出 sheet。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案考量</h2>
+  <details>
+    <summary>12 个被否的方向</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>可选基类 <code>CoordinatedWindowController</code></strong>：要用户继承。用户否掉了这个方向，要求库自己接住编码调用。</li>
+        <li><strong>让用户在窗口控制器里手写一行转发</strong>：每个可恢复的窗口控制器都要写一遍样板，同样被否。</li>
+        <li><strong>协议扩展提供默认实现</strong>：做不到，见「被证伪或放弃的假设」。</li>
+        <li><strong>窗口 delegate 的 <code>window(_:willEncodeRestorableState:)</code></strong>：库约定从不碰窗口的 delegate，用户往往已经设了自己的 delegate。</li>
+        <li><strong>对 <code>NSWindowController</code> 整个类做 method swizzling</strong>：影响进程里所有窗口控制器，包括不用这个库的；按实例换 isa 只影响开启恢复的那几个。</li>
+        <li><strong>重放最后一个完成的 route</strong>（原方案的 B 与 C）：route 是命令，见「被证伪或放弃的假设」。</li>
+        <li><strong>恢复时先建 scene，再在窗口控制器的 <code>restoreState(with:)</code> 里 trigger route</strong>（原方案 C 的 <code>restoreRoute(with:)</code>）：会先跑一遍默认的初始 route，再跑恢复的 route；AppKit 已经把状态交给了恢复入口，直接当 <code>initialRoute</code> 更简单，也不需要第二个 hook。</li>
+        <li><strong><code>RestorableRoute</code> 协议</strong>（原方案 A）：除了 <code>Codable</code> 不提供任何东西，直接写 <code>Routable &amp; Codable</code>。</li>
+        <li><strong>存到 <code>UserDefaults</code> 之类的外部存储</strong>：与 AppKit 存档的生命周期脱节。强制退出时 AppKit 会丢掉存档，用户选择不恢复窗口时也一样，外部存储却还留着。</li>
+        <li><strong>全局注册表、不经 <code>AppCoordinator</code></strong>：恢复出的 scene 没有天然的持有者，用户得自己保证它不被释放；挂在 <code>AppCoordinator</code> 下与「多窗口 App 的根」这个定位一致。</li>
+        <li><strong>核心 target 直接依赖 FrameworkToolbox</strong>（起草时的第一版）：所有下游都会传递地拉取 FrameworkToolbox 和 swift-syntax，哪怕不用这个功能。用户要求改成可选。</li>
+        <li><strong>把恢复功能拆成单独的 target / product</strong>：做不到。子类要覆写的 <code>open var restorationRoute</code> 必须声明在 <code>SceneCoordinator</code> 的类体里，存储属性 <code>restorationIdentifier</code> 也不能由别的模块用扩展加上；hook 和注册表还要读写 <code>SceneCoordinator</code> 的内部状态。trait 让这些代码留在原处，只是按开关编译。</li>
+      </ul>
+    </div>
+  </details>
+  <div class="callout callout-note">
+    <p class="callout-title">起草时自行做的取舍，用户可推翻</p>
+    <p><strong>trait 默认开启、不想要的人关掉</strong>：所有现有下游（UXKitCoordinator、StarLight、RuntimeViewer）都会在升级后自动拉进 FrameworkToolbox，要逐个改依赖声明才能去掉。默认关闭则只有真正要用的人付出代价。</p>
+  </div>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+  <p><strong>纯新增，但最低工具链要求提高。</strong> manifest 的 tools 版本升到 6.1，使用方至少要 Swift 6.1（Xcode 16.3）才能解析这个包；想在不开启 trait 时也不拉取 FrameworkToolbox，使用方要 Swift 6.2 及以上（经 <code>path:</code> 或 <code>branch:</code> 引入时最好 6.4.x，见「前期调研」）。</p>
+  <p>不开启 trait 时没有任何新 API。开启后，只有两种极少见的情况会编译不过：<code>SceneCoordinator</code> 子类里已经声明了同名的 <code>restorationIdentifier</code> 或 <code>restorationRoute</code>；<code>AppCoordinator</code> 子类里已有同名的 <code>registerSceneRestoration</code>。</p>
+  <h3>ABI 兼容性（条件项）</h3>
+  <p>不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li>本仓库：开启 trait 时，<code>CocoaCoordinator</code> target 依赖 <code>ObjCRuntimeToolbox</code>，<code>RxCocoaCoordinator</code> 间接带上。</li>
+    <li><strong>现有下游不受影响</strong>：<code>UXKitCoordinator</code>、<code>StarLight/Components</code>、<code>RuntimeViewerPackages</code> 不开启 trait，就不会拉取 FrameworkToolbox，编出的库与今天相同。</li>
+    <li>开启 trait 的使用方：首次构建要编 swift-syntax（宏插件），Xcode 会要求信任 <code>ObjCRuntimeToolboxMacros</code> 宏；<code>ObjCRuntimeToolbox</code> 是 <code>.dynamic</code> 产品，App 会多嵌一个动态框架，它的 target 只依赖宏插件，不会再带进别的运行时依赖。</li>
+  </ul>
+  <h3>文档与示例</h3>
+  <p>README 新增「State restoration」一节（开启 trait 的写法、三个调用点、注册时机、KVO 顺序、强制退出会丢存档）；CLAUDE.md 补构建命令的 trait 变体、架构与不变量。生成文档时要开启 <code>StateRestoration</code>，否则这部分 API 不出现在文档里。</p>
+</section>
+
+<section id="evolution">
+  <h2>API 演进与废弃策略</h2>
+  <ul>
+    <li>没有被替代的旧 API。</li>
+    <li>semver：0.x 版本内按 minor 递增发布。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>trait、依赖与骨架</strong> —— 改动地图 <code>Package.swift</code> 一行
+      <ul>
+        <li>行为：不带 trait 的 <code>swift build</code> / <code>swift test</code> 通过，现有 47 条测试全部通过，且没有拉取 FrameworkToolbox。</li>
+        <li>行为：<code>swift build --traits StateRestoration</code> 通过。</li>
+        <li>行为：确认 tools 版本 6.1 加 <code>swiftLanguageModes: [.v5]</code> 后语言模式没变（没有新增 Swift 6 并发错误）。</li>
+        <li>行为：确认开不开 trait 不会让本仓库的 <code>Package.resolved</code> 来回变化；会变就在 CLAUDE.md 里写明以哪种为准。</li>
+      </ul></li>
+    <li><strong>编码</strong> —— <code>SceneRestorationCoding</code>、<code>SceneRestorationEncodingHook</code>、<code>SceneCoordinator</code> 的 <code>restorationIdentifier</code> / <code>restorationRoute</code> / 标记过期、<code>TestSupport.swift</code>
+      <ul>
+        <li>行为：<code>testSettingRestorationIdentifierConfiguresWindowForRestoration</code></li>
+        <li>行为：<code>testEncodingStoresRestorationRouteInCoder</code></li>
+        <li>行为：<code>testEncodingStillCallsWindowControllerOwnOverride</code></li>
+        <li>行为：<code>testNilRestorationRouteEncodesNothing</code></li>
+        <li>行为：<code>testHookIsSkippedForKVOObservedWindowController</code></li>
+        <li>行为：<code>testClearingRestorationIdentifierUninstallsHook</code></li>
+        <li>行为：<code>testTransitionCompletionInvalidatesRestorableState</code></li>
+      </ul></li>
+    <li><strong>恢复入口与注册表</strong> —— <code>SceneRestorationRegistry</code>、<code>SceneRestorationHandler</code>、<code>AppCoordinator.registerSceneRestoration</code>
+      <ul>
+        <li>行为：<code>testRestoreRebuildsSceneWithDecodedRoute</code></li>
+        <li>行为：<code>testRestoreAddsSceneAsAppCoordinatorChild</code></li>
+        <li>行为：<code>testRestoreWithUnknownIdentifierCompletesWithNilWindow</code></li>
+        <li>行为：<code>testRestoreWithUndecodableRouteFallsBackToNilRoute</code></li>
+        <li>行为：<code>testRestorationHandlerObjectiveCNameIsStable</code></li>
+      </ul></li>
+    <li><strong>恢复期间的持有</strong> —— <code>isAwaitingRestorationCompletion</code>、<code>canBeRemovedAsChild()</code>
+      <ul>
+        <li>行为：<code>testRestoredSceneSurvivesPruningBeforeRestorationFinishes</code></li>
+        <li>行为：<code>testRestoredSceneIsPrunableAfterRestorationFinishes</code></li>
+      </ul></li>
+    <li><strong>端到端手测</strong>（用户在本机运行，一次性的最小 App，不进仓库）
+      <ul>
+        <li>行为：Command-Q 退出再启动，窗口位置、大小与 <code>restorationRoute</code> 指向的内容都恢复。</li>
+        <li>行为：确认 <code>encodeRestorableState(with:backgroundQueue:)</code> 路径也会经过 hook；不经过就在 hook 里补覆写这个变体。</li>
+        <li>行为：确认恢复出的窗口在标记清除前已经上屏，没有被移除。</li>
+      </ul></li>
+    <li><strong>文档</strong> —— <code>README.md</code>、<code>CLAUDE.md</code>、本提案状态
+      <ul><li>行为：验证命令两种都跑：不带 trait 的全量测试，和 <code>--traits StateRestoration</code> 的全量测试。</li></ul></li>
+  </ol>
+  <div class="callout">
+    <p class="callout-title">收尾时必须判断两件事（判断结果写进决策日志，不允许沉默跳过）</p>
+    <ul>
+      <li><strong>要不要配套专题文章</strong> —— 预计要一份实现说明，记录 hook 与 KVO 的先后约束、restoration class 名字的稳定性、等待上屏的时机，这些从代码上看不出来。</li>
+      <li><strong>有没有引入新术语</strong> —— 预计没有：restoration identifier、restoration route 沿用 AppKit / UIKit 的说法。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>3 条，最近一条：改为可选功能</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-11-30</td><td>Created as Draft</td><td>由 <code>StateRestorationAndDocumentPlan.md</code> 第一节转成提案。用户定下两点：要存的 route 由 <code>SceneCoordinator</code> 子类显式给出；窗口控制器的编码调用由库用 FrameworkToolbox 的 <code>DynamicSubclass</code> 在运行时替换，不提供基类，也不要求用户转发</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>方案调整</td><td>核对 AppKit 头文件后：恢复入口直接拿到窗口控制器存的状态，改为在入口里解码并作为 <code>initialRoute</code> 构造，去掉原方案的 <code>restoreRoute(with:)</code>；去掉 <code>RestorableRoute</code> 协议与 <code>currentRoute</code>；恢复出的 scene 由 <code>AppCoordinator</code> 持有，并在恢复流程结束前不参与自动移除</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>改为可选功能</td><td>用户要求不想要这个功能的使用方不必依赖 FrameworkToolbox。整个功能挂到 package trait <code>StateRestoration</code> 下，默认关闭：Swift 6.2 起 trait 保护的依赖不参与解析，不开启就不拉取。manifest tools 版本因此升到 6.1，并用 <code>swiftLanguageModes: [.v5]</code> 保持语言模式不变</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
