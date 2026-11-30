@@ -184,4 +184,167 @@ final class SceneRestorationEncodingTests: XCTestCase {
     }
 }
 
+// MARK: - Restoration
+
+@MainActor
+final class RestorationTestAppCoordinator: AppCoordinator<TestRoute> {
+    override func prepareTransition(for route: TestRoute) -> AppTransition {
+        .none()
+    }
+}
+
+/// What AppKit's restoration entry point handed back.
+@MainActor
+final class RestorationOutcome {
+    private(set) var completionCallCount = 0
+    private(set) var restoredWindow: NSWindow?
+
+    func record(_ window: NSWindow?, _ error: (any Error)?) {
+        completionCallCount += 1
+        restoredWindow = window
+    }
+}
+
+@MainActor
+final class SceneRestorationHandlerTests: XCTestCase {
+    private let sceneIdentifier = NSUserInterfaceItemIdentifier("TestScene")
+
+    override func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated { SceneRestorationRegistry.shared.removeAllRegistrations() }
+    }
+
+    override func tearDown() {
+        MainActor.assumeIsolated { SceneRestorationRegistry.shared.removeAllRegistrations() }
+        super.tearDown()
+    }
+
+    /// The archive a previous launch would have left for a scene showing `route`.
+    private func archivedState(savingRoute route: RestorableTestRoute?) throws -> NSKeyedUnarchiver {
+        let previousScene = RestorableTestSceneCoordinator()
+        previousScene.restorationIdentifier = sceneIdentifier
+        previousScene.routeToRestore = route
+        return try encodeRestorableState(of: previousScene.recordingWindowController)
+    }
+
+    private func restoreWindow(identifier: NSUserInterfaceItemIdentifier, state: NSCoder) -> RestorationOutcome {
+        let outcome = RestorationOutcome()
+        SceneRestorationHandler.restoreWindow(withIdentifier: identifier, state: state) { window, error in
+            MainActor.assumeIsolated { outcome.record(window, error) }
+        }
+        return outcome
+    }
+
+    func testRestoreRebuildsSceneWithDecodedRoute() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        var receivedRoutes: [RestorableTestRoute?] = []
+        var restoredScene: RestorableTestSceneCoordinator?
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            receivedRoutes.append(restoredRoute)
+            let scene = RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+            restoredScene = scene
+            return scene
+        }
+
+        let outcome = restoreWindow(identifier: sceneIdentifier, state: try archivedState(savingRoute: .detail(itemNumber: 3)))
+
+        XCTAssertEqual(receivedRoutes, [.detail(itemNumber: 3)])
+        XCTAssertEqual(outcome.completionCallCount, 1)
+        let scene = try XCTUnwrap(restoredScene)
+        XCTAssertTrue(outcome.restoredWindow === scene.recordingWindowController.window)
+    }
+
+    func testRestoreAddsSceneAsAppCoordinatorChild() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        var restoredScene: RestorableTestSceneCoordinator?
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            let scene = RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+            restoredScene = scene
+            return scene
+        }
+
+        _ = restoreWindow(identifier: sceneIdentifier, state: try archivedState(savingRoute: .list))
+
+        let scene = try XCTUnwrap(restoredScene)
+        XCTAssertTrue(appCoordinator.children.contains { $0 === scene })
+        XCTAssertTrue(scene.parent === appCoordinator)
+    }
+
+    func testRestoredSceneTakesRegisteredIdentifier() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        var restoredScene: RestorableTestSceneCoordinator?
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            let scene = RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+            restoredScene = scene
+            return scene
+        }
+
+        _ = restoreWindow(identifier: sceneIdentifier, state: try archivedState(savingRoute: .list))
+
+        let scene = try XCTUnwrap(restoredScene)
+        XCTAssertEqual(scene.restorationIdentifier, sceneIdentifier)
+        XCTAssertNotNil(scene.recordingWindowController.window?.restorationClass)
+    }
+
+    func testRestoreWithUnknownIdentifierCompletesWithNilWindow() throws {
+        let outcome = restoreWindow(identifier: NSUserInterfaceItemIdentifier("Unregistered"), state: try archivedState(savingRoute: .list))
+
+        XCTAssertEqual(outcome.completionCallCount, 1)
+        XCTAssertNil(outcome.restoredWindow)
+    }
+
+    func testRestoreWithoutSavedRoutePassesNilRoute() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        var receivedRoutes: [RestorableTestRoute?] = []
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            receivedRoutes.append(restoredRoute)
+            return RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+        }
+
+        let outcome = restoreWindow(identifier: sceneIdentifier, state: try archivedState(savingRoute: nil))
+
+        XCTAssertEqual(receivedRoutes, [nil])
+        XCTAssertNotNil(outcome.restoredWindow)
+    }
+
+    func testRestoreWithUndecodableRouteFallsBackToNilRoute() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        var receivedRoutes: [RestorableTestRoute?] = []
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            receivedRoutes.append(restoredRoute)
+            return RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+        }
+        let archiver = NSKeyedArchiver(requiringSecureCoding: true)
+        archiver.encode(Data("\"a route from an older version\"".utf8) as NSData, forKey: SceneRestorationCoding.routeKey)
+        archiver.finishEncoding()
+        let state = try NSKeyedUnarchiver(forReadingFrom: archiver.encodedData)
+
+        let outcome = restoreWindow(identifier: sceneIdentifier, state: state)
+
+        XCTAssertEqual(receivedRoutes, [nil])
+        XCTAssertNotNil(outcome.restoredWindow)
+    }
+
+    func testRestoreAfterAppCoordinatorReleasedCompletesWithNilWindow() throws {
+        var makeSceneCallCount = 0
+        autoreleasepool {
+            let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+            appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+                makeSceneCallCount += 1
+                return RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+            }
+        }
+
+        let outcome = restoreWindow(identifier: sceneIdentifier, state: try archivedState(savingRoute: .list))
+
+        XCTAssertEqual(makeSceneCallCount, 0)
+        XCTAssertEqual(outcome.completionCallCount, 1)
+        XCTAssertNil(outcome.restoredWindow)
+    }
+
+    func testRestorationHandlerObjectiveCNameIsStable() {
+        XCTAssertEqual(NSStringFromClass(SceneRestorationHandler.self), "CocoaCoordinatorSceneRestorationHandler")
+    }
+}
+
 #endif

@@ -257,12 +257,10 @@ final class LibrarySceneCoordinator: SceneCoordinator<LibraryRoute, BasicSceneTr
 ```swift
 func applicationWillFinishLaunching(_ notification: Notification) {
     appCoordinator.registerSceneRestoration("Library", routeType: LibraryRoute.self) { restoredRoute in
-        let scene = LibrarySceneCoordinator(
+        LibrarySceneCoordinator(
             windowController: LibraryWindowController(),
             initialRoute: restoredRoute ?? .list
         )
-        scene.restorationIdentifier = "Library"
-        return scene
     }
 }
 ```
@@ -365,6 +363,7 @@ final class SceneRestorationHandler: NSObject, NSWindowRestoration {
 - **解码失败**（比如新版本改了 route 的枚举）按 `nil` route 处理并打日志，窗口照常恢复，内容走默认 route。
 - **注册太晚**：注册表观察 `didFinishRestoringWindows`，之后再注册在 DEBUG 下 `assertionFailure`，提示要在 `applicationWillFinishLaunching(_:)` 之前注册。
 - **同一个 identifier 注册两次**：后一次覆盖前一次，DEBUG 下 `assertionFailure`。
+- **恢复出的 scene 自动带上 identifier**：构造闭包返回的 `SceneCoordinator` 没设 `restorationIdentifier` 时，库替它设成注册时的 identifier，下次重启照样能恢复，闭包里不必重复写。经 internal 协议 `SceneRestorationParticipant` 访问，因为注册表不知道 scene 的泛型参数。
 
 ### 等待上屏期间不移除
 
@@ -436,12 +435,13 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
    - 行为：`testClearingRestorationIdentifierUninstallsHook`
    - 行为：`testTransitionCompletionInvalidatesRestorableState`
    - 另加：`testScenesWithoutRestorationIdentifierLeaveWindowControllerAlone`、`testReleasingSceneUninstallsHook`、`testTransitionWithoutRestorationIdentifierDoesNotInvalidate`
-3. **恢复入口与注册表** —— `SceneRestorationRegistry`、`SceneRestorationHandler`、`AppCoordinator.registerSceneRestoration`
+3. **恢复入口与注册表**（已完成） —— `SceneRestorationRegistry`、`SceneRestorationHandler`、`AppCoordinator.registerSceneRestoration`
    - 行为：`testRestoreRebuildsSceneWithDecodedRoute`
    - 行为：`testRestoreAddsSceneAsAppCoordinatorChild`
    - 行为：`testRestoreWithUnknownIdentifierCompletesWithNilWindow`
    - 行为：`testRestoreWithUndecodableRouteFallsBackToNilRoute`
    - 行为：`testRestorationHandlerObjectiveCNameIsStable`
+   - 另加：`testRestoredSceneTakesRegisteredIdentifier`、`testRestoreWithoutSavedRoutePassesNilRoute`、`testRestoreAfterAppCoordinatorReleasedCompletesWithNilWindow`
 4. **恢复期间的持有** —— `isAwaitingRestorationCompletion`、`canBeRemovedAsChild()`
    - 行为：`testRestoredSceneSurvivesPruningBeforeRestorationFinishes`
    - 行为：`testRestoredSceneIsPrunableAfterRestorationFinishes`
@@ -472,3 +472,4 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 | 2026-11-30 | In Progress | 在 `feature/scene-state-restoration` 上开工 |
 | 2026-11-30 | FrameworkToolbox 改用远端依赖 | 原计划照 UXKitCoordinator 写「本地路径优先」，但 FrameworkToolbox 不是本仓库的同级目录，在 `.worktrees/` 里相对路径会解析错位；其它依赖它的包（swift-build-slot、swift-device-input）也都直接写远端 `from: "0.21.0"`，照此办理 |
 | 2026-11-30 | 第 2 步完成 | 恢复入口的类在这一步先建成只回 `nil` 的空壳（窗口配置要引用它），第 3 步补全；KVO 检查改为「类名含有 `NSKVONotifying_`」，测试发现 Swift 类的 KVO 子类名以 `..` 开头，FrameworkToolbox 的同类检查有同样漏洞，记为后续项 |
+| 2026-11-30 | 第 3 步完成 | 新增一条提案没写的行为：构造闭包返回的 scene 没设 `restorationIdentifier` 时，库替它设成注册时的 identifier，否则恢复出的窗口下次重启就不再可恢复；提案「详细设计」里的调用点示例同步去掉了闭包里重复设置 identifier 的那一行 |

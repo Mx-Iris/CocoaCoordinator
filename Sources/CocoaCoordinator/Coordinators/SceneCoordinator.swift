@@ -217,3 +217,14 @@ extension SceneCoordinator {
     }
 }
 #endif
+
+#if StateRestoration
+/// Lets restoration code reach `restorationIdentifier` on a scene whose route and
+/// transition types it does not know.
+@MainActor
+protocol SceneRestorationParticipant: AnyObject {
+    var restorationIdentifier: NSUserInterfaceItemIdentifier? { get set }
+}
+
+extension SceneCoordinator: SceneRestorationParticipant {}
+#endif

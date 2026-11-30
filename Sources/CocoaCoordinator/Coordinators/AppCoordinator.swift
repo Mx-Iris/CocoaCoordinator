@@ -39,3 +39,47 @@ open class AppCoordinator<Route: Routable>: Coordinator<Route, AppTransition> {
         }
     }
 }
+
+#if StateRestoration
+extension AppCoordinator {
+    ///
+    /// Registers how to rebuild a restorable scene when AppKit restores its window.
+    ///
+    /// When the app relaunches, AppKit asks the library to restore each window whose
+    /// scene had `restorationIdentifier` set. For `identifier`, the library decodes the
+    /// route the scene saved, calls `makeScene` with it, adds the scene as a child of
+    /// this coordinator and hands its window back to AppKit. A `SceneCoordinator`
+    /// returned without a `restorationIdentifier` gets `identifier`, so it stays
+    /// restorable across the next relaunch.
+    ///
+    /// - Parameters:
+    ///   - identifier: The scene's `restorationIdentifier`.
+    ///   - routeType: The scene's route type; inferred from `makeScene` when omitted.
+    ///   - makeScene: Builds the scene. Receives the saved `restorationRoute`, or `nil`
+    ///     when none was saved or it no longer decodes — for example after the route
+    ///     type changed between app versions. Pass the route to the scene's
+    ///     initializer as its initial route.
+    ///
+    /// - Important:
+    ///     Register before AppKit restores windows, which happens after
+    ///     `applicationWillFinishLaunching(_:)`: register there or earlier, which means
+    ///     the app coordinator has to exist by then.
+    ///
+    public func registerSceneRestoration<SceneRoute: Routable & Codable>(
+        _ identifier: NSUserInterfaceItemIdentifier,
+        routeType: SceneRoute.Type = SceneRoute.self,
+        makeScene: @escaping @MainActor (_ restoredRoute: SceneRoute?) -> any WindowPresentable & Coordinating
+    ) {
+        SceneRestorationRegistry.shared.register(identifier) { [weak self] state in
+            guard let self else { return nil }
+            let restoredRoute = SceneRestorationCoding.decodeRoute(routeType, from: state)
+            let scene = makeScene(restoredRoute)
+            if let participant = scene as? any SceneRestorationParticipant, participant.restorationIdentifier == nil {
+                participant.restorationIdentifier = identifier
+            }
+            self.addChild(scene)
+            return scene.windowController.window
+        }
+    }
+}
+#endif
