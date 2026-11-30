@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 窗口状态恢复</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-11-30</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>创建日期</dt><dd>2026-11-30</dd></div>
@@ -191,6 +191,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#evolution">API 演进</a></li>
     <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#followups">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -374,7 +375,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>tools 版本 5.9 → 6.1，加 <code>swiftLanguageModes: [.v5]</code>；声明 trait <code>StateRestoration</code> 与 <code>.default(enabledTraits: [])</code>；加 FrameworkToolbox 依赖（本地路径优先、远端 <code>from: "0.21.0"</code>，沿用 UXKitCoordinator 的 <code>package(local:remote:)</code> 写法）；<code>CocoaCoordinator</code> target 以 <code>condition: .when(traits: ["StateRestoration"])</code> 依赖 <code>ObjCRuntimeToolbox</code></td><td>功能可选，不开启就不拉依赖</td><td class="numeric">1</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>tools 版本 5.9 → 6.1，加 <code>swiftLanguageModes: [.v5]</code>；声明 trait <code>StateRestoration</code> 与 <code>.default(enabledTraits: [])</code>；加 FrameworkToolbox 依赖（远端 <code>from: "0.21.0"</code>，与其它依赖它的包写法一致）；<code>CocoaCoordinator</code> target 以 <code>condition: .when(traits: ["StateRestoration"])</code> 依赖 <code>ObjCRuntimeToolbox</code></td><td>功能可选，不开启就不拉依赖</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/CocoaCoordinator/Restoration/SceneRestorationCoding.swift</code> · <code>SceneRestorationCoding</code></td><td><span class="tag tag-added">新增</span></td><td>存档 key、route 与 <code>NSData</code> 互转（<code>JSONEncoder</code> / <code>JSONDecoder</code>，安全解码 <code>decodeObject(of: NSData.self, forKey:)</code>）</td><td>编码与恢复两端共用一套格式</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/CocoaCoordinator/Restoration/SceneRestorationEncodingHook.swift</code> · <code>SceneRestorationEncodingHook</code></td><td><span class="tag tag-added">新增</span></td><td><code>@DynamicSubclassHook(of: NSWindowController.self, prefix: "CocoaCoordinator", suffix: "SceneRestoration")</code>，覆写 <code>encodeRestorableStateWithCoder:</code>；窗口控制器上的关联对象保存弱引用编码闭包</td><td>AppKit 只向窗口控制器要状态</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/CocoaCoordinator/Coordinators/SceneCoordinator.swift</code> · <code>SceneCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>restorationIdentifier</code>（<code>didSet</code> 时配置窗口、装 hook）、<code>restorationRoute</code>；<code>deinit</code> 卸 hook；<code>performTransition</code> 完成时标记存档过期</td><td>scene 声明可恢复、给出 route</td><td class="numeric">2</td></tr>
@@ -384,7 +385,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/CocoaCoordinator/Coordinators/SceneCoordinator.swift</code> · <code>SceneCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>internal 标记 <code>isAwaitingRestorationCompletion</code>，恢复流程结束后的下一个主线程轮次清除</td><td>窗口上屏前不被移除</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/CocoaCoordinator/Coordinators/Coordinator.swift</code> · <code>canBeRemovedAsChild()</code></td><td><span class="tag tag-changed">修改</span></td><td>带标记的 scene 返回 <code>false</code></td><td>同上</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/CocoaCoordinatorTests/SceneRestorationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>编码、恢复、注册表、等待上屏的测试（<code>NSKeyedArchiver</code> 充当 coder，无需上屏）；整文件包在 <code>#if StateRestoration</code> 里</td><td>锁住行为；trait 关闭时测试 target 照常编译</td><td class="numeric">2–4</td></tr>
-      <tr><td><code>Tests/CocoaCoordinatorTests/TestSupport.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>可编码的测试 route、可恢复的测试 scene</td><td>测试替身</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/CocoaCoordinatorTests/SceneRestorationTests.swift</code>（测试替身）</td><td><span class="tag tag-added">新增</span></td><td>可编码的测试 route、记录调用的窗口控制器、可恢复的测试 scene；放在这个文件里而不是 <code>TestSupport.swift</code>，跟着它一起受 trait 判断</td><td>测试替身</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/CocoaCoordinator/Restoration/*.swift</code>、<code>SceneCoordinator.swift</code>、<code>AppCoordinator.swift</code>、<code>Coordinator.swift</code> 中的新增部分</td><td><span class="tag tag-changed">修改</span></td><td>整文件或新增成员包在 <code>#if StateRestoration</code> 里</td><td>trait 关闭时不编译</td><td class="numeric">2–4</td></tr>
       <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「State restoration」一节，含开启 trait 的写法（SwiftPM 与 Xcode 26.4 面板）</td><td>使用方需要知道怎么接</td><td class="numeric">6</td></tr>
       <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>构建命令补 <code>--traits StateRestoration</code> 的变体；架构与不变量：restoration class 的 Objective-C 类名不得改、hook 必须在 KVO 之前装、注册必须早于 AppKit 恢复窗口、恢复代码一律留在 trait 判断里</td><td>维护时会踩</td><td class="numeric">6</td></tr>
@@ -443,10 +444,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     ],
     dependencies: [
         .package(url: <span class="token-string">"https://github.com/ReactiveX/RxSwift"</span>, from: <span class="token-string">"6.0.0"</span>),
-        .package(
-            local: .package(path: <span class="token-string">"../../Multi/FrameworkToolbox"</span>, isRelative: <span class="token-keyword">true</span>, isEnabled: <span class="token-keyword">true</span>),
-            remote: .package(url: <span class="token-string">"https://github.com/Mx-Iris/FrameworkToolbox"</span>, from: <span class="token-string">"0.21.0"</span>)
-        ),
+        .package(url: <span class="token-string">"https://github.com/Mx-Iris/FrameworkToolbox"</span>, from: <span class="token-string">"0.21.0"</span>),
     ],
     targets: [
         .target(
@@ -493,12 +491,10 @@ scene.restorationIdentifier = <span class="token-string">"Inspector"</span></cod
       <p>启动时注册（必须早于 AppKit 恢复窗口，即最迟在 <code>applicationWillFinishLaunching(_:)</code> 里）：</p>
 <pre><code><span class="token-keyword">func</span> applicationWillFinishLaunching(<span class="token-keyword">_</span> notification: <span class="token-type">Notification</span>) {
     appCoordinator.registerSceneRestoration(<span class="token-string">"Library"</span>, routeType: <span class="token-type">LibraryRoute</span>.<span class="token-keyword">self</span>) { restoredRoute <span class="token-keyword">in</span>
-        <span class="token-keyword">let</span> scene = <span class="token-type">LibrarySceneCoordinator</span>(
+        <span class="token-type">LibrarySceneCoordinator</span>(
             windowController: <span class="token-type">LibraryWindowController</span>(),
             initialRoute: restoredRoute ?? .list
         )
-        scene.restorationIdentifier = <span class="token-string">"Library"</span>
-        <span class="token-keyword">return</span> scene
     }
 }</code></pre>
     </div>
@@ -565,7 +561,7 @@ scene.restorationIdentifier = <span class="token-string">"Inspector"</span></cod
         <li><strong>scene 怎么被找到</strong>：<code>restorationIdentifier</code> 的 <code>didSet</code> 用 <code>objc_setAssociatedObject</code> 在窗口控制器上挂一个盒子，里面是弱引用 scene 的编码闭包 <code>@MainActor () -&gt; Data?</code>。scene 是泛型类，闭包把类型擦掉。</li>
         <li><strong>编码</strong>：<code>restorationRoute</code> 为 <code>nil</code>，或 <code>Route</code> 不遵守 <code>Encodable</code>（<code>as? any Encodable</code> 判断），就什么都不写。</li>
         <li><strong>装与卸</strong>：只给设了 <code>restorationIdentifier</code> 的 scene 装；改成 <code>nil</code> 或 scene 释放时卸。<code>install</code> / <code>uninstall</code> 是引用计数的，同一个窗口控制器被两个 scene 用时不会提前恢复 isa。</li>
-        <li><strong>KVO</strong>：装之前看 <code>object_getClass(windowController)</code> 的类名，以 <code>NSKVONotifying_</code> 开头就不装，打一条 fault 日志（窗口本身仍会恢复，只是不存 route），不触发 DynamicSubclass 的 <code>assertionFailure</code>。</li>
+        <li><strong>KVO</strong>：装之前看 <code>object_getClass(windowController)</code> 的类名，含有 <code>NSKVONotifying_</code> 就不装，打一条 fault 日志（窗口本身仍会恢复，只是不存 route）。必须是「含有」而不是「以它开头」：Swift 类被 KVO 观察后，运行时类名是 <code>..NSKVONotifying_&lt;Module&gt;.&lt;Type&gt;</code>。</li>
         <li><strong>主线程</strong>：AppKit 在主线程调这个方法；hook 方法不能标 <code>@MainActor</code>，所以在方法体里用 <code>MainActor.assumeIsolated</code>。</li>
       </ul>
     </div>
@@ -602,6 +598,7 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
         <li><strong>解码失败</strong>（比如新版本改了 route 的枚举）按 <code>nil</code> route 处理并打日志，窗口照常恢复，内容走默认 route。</li>
         <li><strong>注册太晚</strong>：注册表观察 <code>didFinishRestoringWindows</code>，之后再注册在 DEBUG 下 <code>assertionFailure</code>，提示要在 <code>applicationWillFinishLaunching(_:)</code> 之前注册。</li>
         <li><strong>同一个 identifier 注册两次</strong>：后一次覆盖前一次，DEBUG 下 <code>assertionFailure</code>。</li>
+        <li><strong>恢复出的 scene 自动带上 identifier</strong>：构造闭包返回的 <code>SceneCoordinator</code> 没设 <code>restorationIdentifier</code> 时，库替它设成注册时的 identifier，下次重启照样能恢复，闭包里不必重复写。经 internal 协议 <code>SceneRestorationParticipant</code> 访问，因为注册表不知道 scene 的泛型参数。</li>
       </ul>
     </div>
   </details>
@@ -760,14 +757,15 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>trait、依赖与骨架</strong> —— 改动地图 <code>Package.swift</code> 一行
+    <li><strong>trait、依赖与骨架</strong>（已完成） —— 改动地图 <code>Package.swift</code> 一行
       <ul>
         <li>行为：不带 trait 的 <code>swift build</code> / <code>swift test</code> 通过，现有 47 条测试全部通过，且没有拉取 FrameworkToolbox。</li>
         <li>行为：<code>swift build --traits StateRestoration</code> 通过。</li>
         <li>行为：确认 tools 版本 6.1 加 <code>swiftLanguageModes: [.v5]</code> 后语言模式没变（没有新增 Swift 6 并发错误）。</li>
         <li>行为：确认开不开 trait 不会让本仓库的 <code>Package.resolved</code> 来回变化；会变就在 CLAUDE.md 里写明以哪种为准。</li>
+        <li>结果：不带 trait 时只拉取 RxSwift，47 条测试通过，没有新的 Swift 6 诊断；带 trait 时多拉取 FrameworkToolbox 与 swift-syntax，<code>Package.resolved</code> 多出这两条，之后不带 trait 再解析也不会删掉它们，所以提交带 trait 的完整版本。</li>
       </ul></li>
-    <li><strong>编码</strong> —— <code>SceneRestorationCoding</code>、<code>SceneRestorationEncodingHook</code>、<code>SceneCoordinator</code> 的 <code>restorationIdentifier</code> / <code>restorationRoute</code> / 标记过期、<code>TestSupport.swift</code>
+    <li><strong>编码</strong>（已完成） —— <code>SceneRestorationCoding</code>、<code>SceneRestorationEncodingHook</code>、<code>SceneCoordinator</code> 的 <code>restorationIdentifier</code> / <code>restorationRoute</code> / 标记过期；测试替身放在 <code>SceneRestorationTests.swift</code> 里
       <ul>
         <li>行为：<code>testSettingRestorationIdentifierConfiguresWindowForRestoration</code></li>
         <li>行为：<code>testEncodingStoresRestorationRouteInCoder</code></li>
@@ -776,27 +774,30 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
         <li>行为：<code>testHookIsSkippedForKVOObservedWindowController</code></li>
         <li>行为：<code>testClearingRestorationIdentifierUninstallsHook</code></li>
         <li>行为：<code>testTransitionCompletionInvalidatesRestorableState</code></li>
+        <li>另加：<code>testScenesWithoutRestorationIdentifierLeaveWindowControllerAlone</code>、<code>testReleasingSceneUninstallsHook</code>、<code>testTransitionWithoutRestorationIdentifierDoesNotInvalidate</code></li>
       </ul></li>
-    <li><strong>恢复入口与注册表</strong> —— <code>SceneRestorationRegistry</code>、<code>SceneRestorationHandler</code>、<code>AppCoordinator.registerSceneRestoration</code>
+    <li><strong>恢复入口与注册表</strong>（已完成） —— <code>SceneRestorationRegistry</code>、<code>SceneRestorationHandler</code>、<code>AppCoordinator.registerSceneRestoration</code>
       <ul>
         <li>行为：<code>testRestoreRebuildsSceneWithDecodedRoute</code></li>
         <li>行为：<code>testRestoreAddsSceneAsAppCoordinatorChild</code></li>
         <li>行为：<code>testRestoreWithUnknownIdentifierCompletesWithNilWindow</code></li>
         <li>行为：<code>testRestoreWithUndecodableRouteFallsBackToNilRoute</code></li>
         <li>行为：<code>testRestorationHandlerObjectiveCNameIsStable</code></li>
+        <li>另加：<code>testRestoredSceneTakesRegisteredIdentifier</code>、<code>testRestoreWithoutSavedRoutePassesNilRoute</code>、<code>testRestoreAfterAppCoordinatorReleasedCompletesWithNilWindow</code></li>
       </ul></li>
-    <li><strong>恢复期间的持有</strong> —— <code>isAwaitingRestorationCompletion</code>、<code>canBeRemovedAsChild()</code>
+    <li><strong>恢复期间的持有</strong>（已完成） —— <code>isAwaitingRestorationCompletion</code>、<code>canBeRemovedAsChild()</code>
       <ul>
         <li>行为：<code>testRestoredSceneSurvivesPruningBeforeRestorationFinishes</code></li>
         <li>行为：<code>testRestoredSceneIsPrunableAfterRestorationFinishes</code></li>
+        <li>另加：<code>testSceneRestoredAfterRestorationFinishedIsNotHeld</code></li>
       </ul></li>
-    <li><strong>端到端手测</strong>（用户在本机运行，一次性的最小 App，不进仓库）
+    <li><strong>端到端手测</strong>（待用户在本机运行，一次性的最小 App，不进仓库）
       <ul>
         <li>行为：Command-Q 退出再启动，窗口位置、大小与 <code>restorationRoute</code> 指向的内容都恢复。</li>
         <li>行为：确认 <code>encodeRestorableState(with:backgroundQueue:)</code> 路径也会经过 hook；不经过就在 hook 里补覆写这个变体。</li>
         <li>行为：确认恢复出的窗口在标记清除前已经上屏，没有被移除。</li>
       </ul></li>
-    <li><strong>文档</strong> —— <code>README.md</code>、<code>CLAUDE.md</code>、本提案状态
+    <li><strong>文档</strong>（已完成） —— <code>README.md</code>、<code>CLAUDE.md</code>、本提案状态
       <ul><li>行为：验证命令两种都跑：不带 trait 的全量测试，和 <code>--traits StateRestoration</code> 的全量测试。</li></ul></li>
   </ol>
   <div class="callout">
@@ -808,10 +809,17 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
   </div>
 </section>
 
+<section id="followups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>FrameworkToolbox 的 KVO 检测漏掉 Swift 类。</strong> <code>DynamicSubclass.classNameSuggestsKVO</code> 只认以 <code>NSKVONotifying_</code> 开头的类名（0.21.0，<code>DynamicSubclass.swift:911</code>），而 Swift 类的 KVO 子类叫 <code>..NSKVONotifying_&lt;Module&gt;.&lt;Type&gt;</code>，于是它会把动态子类装到 KVO 子类上面。本库自己的检查已经改成「含有」，不受影响；上游要在 FrameworkToolbox 里修。</li>
+  </ul>
+</section>
+
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>3 条，最近一条：改为可选功能</summary>
+    <summary>10 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -820,6 +828,13 @@ window?.isRestorable = <span class="token-keyword">true</span></code></pre>
           <tr><td class="numeric">2026-11-30</td><td>Created as Draft</td><td>由 <code>StateRestorationAndDocumentPlan.md</code> 第一节转成提案。用户定下两点：要存的 route 由 <code>SceneCoordinator</code> 子类显式给出；窗口控制器的编码调用由库用 FrameworkToolbox 的 <code>DynamicSubclass</code> 在运行时替换，不提供基类，也不要求用户转发</td></tr>
           <tr><td class="numeric">2026-11-30</td><td>方案调整</td><td>核对 AppKit 头文件后：恢复入口直接拿到窗口控制器存的状态，改为在入口里解码并作为 <code>initialRoute</code> 构造，去掉原方案的 <code>restoreRoute(with:)</code>；去掉 <code>RestorableRoute</code> 协议与 <code>currentRoute</code>；恢复出的 scene 由 <code>AppCoordinator</code> 持有，并在恢复流程结束前不参与自动移除</td></tr>
           <tr><td class="numeric">2026-11-30</td><td>改为可选功能</td><td>用户要求不想要这个功能的使用方不必依赖 FrameworkToolbox。整个功能挂到 package trait <code>StateRestoration</code> 下，默认关闭：Swift 6.2 起 trait 保护的依赖不参与解析，不开启就不拉取。manifest tools 版本因此升到 6.1，并用 <code>swiftLanguageModes: [.v5]</code> 保持语言模式不变</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>Accepted</td><td>用户批准，开始实现</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>In Progress</td><td>在 <code>feature/scene-state-restoration</code> 上开工</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>FrameworkToolbox 改用远端依赖</td><td>原计划照 UXKitCoordinator 写「本地路径优先」，但 FrameworkToolbox 不是本仓库的同级目录，在 <code>.worktrees/</code> 里相对路径会解析错位；其它依赖它的包（swift-build-slot、swift-device-input）也都直接写远端 <code>from: "0.21.0"</code>，照此办理</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>第 2 步完成</td><td>恢复入口的类在这一步先建成只回 <code>nil</code> 的空壳（窗口配置要引用它），第 3 步补全；KVO 检查改为「类名含有 <code>NSKVONotifying_</code>」，测试发现 Swift 类的 KVO 子类名以 <code>..</code> 开头，FrameworkToolbox 的同类检查有同样漏洞，记为后续项</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>第 3 步完成</td><td>新增一条提案没写的行为：构造闭包返回的 scene 没设 <code>restorationIdentifier</code> 时，库替它设成注册时的 identifier，否则恢复出的窗口下次重启就不再可恢复；提案「详细设计」里的调用点示例同步去掉了闭包里重复设置 identifier 的那一行</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>第 4 步完成</td><td>按方案实现；先写的「恢复结束前不被移除」测试在实现前确实失败。恢复流程结束后才恢复出的 scene 不再标记，避免永远不被移除</td></tr>
+          <tr><td class="numeric">2026-11-30</td><td>实现完成，待用户看过后收尾</td><td>第 1–4、6 步完成；不带 trait 47 条、带 trait 68 条测试全部通过。第 5 步端到端手测要在真实 App 里 Command-Q 后重启，等用户在本机做。文档判断：调用方契约写进了 README「State Restoration」一节，维护约束（存档里的类名与 key 不能改、KVO 先后、恢复期间的保留时机）写进了 CLAUDE.md 的不变量与代码注释，暂不另写实现说明，收尾时再确认；没有新术语</td></tr>
         </tbody>
       </table>
       </div>
