@@ -21,6 +21,9 @@ final class SceneRestorationRegistry {
 
     private var restorationFinishObserver: (any NSObjectProtocol)?
 
+    /// Restored scenes kept out of pruning until AppKit finishes restoring windows.
+    private let scenesAwaitingRestorationCompletion = NSHashTable<AnyObject>.weakObjects()
+
     private init() {
         restorationFinishObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didFinishRestoringWindowsNotification,
@@ -28,7 +31,7 @@ final class SceneRestorationRegistry {
             queue: nil
         ) { _ in
             MainActor.assumeIsolated {
-                SceneRestorationRegistry.shared.hasFinishedRestoringWindows = true
+                SceneRestorationRegistry.shared.restorationDidFinish()
             }
         }
     }
@@ -55,9 +58,39 @@ final class SceneRestorationRegistry {
         return windowRestorer(state)
     }
 
+    ///
+    /// Keeps a just-restored scene out of pruning until AppKit has finished restoring
+    /// windows. AppKit orders restored windows in only after its restoration entry
+    /// point returns, so until then the scene's window reads as off screen.
+    ///
+    func holdUntilRestorationFinishes(_ scene: any SceneRestorationParticipant) {
+        guard !hasFinishedRestoringWindows else { return }
+        scene.isAwaitingRestorationCompletion = true
+        scenesAwaitingRestorationCompletion.add(scene)
+    }
+
+    private func restorationDidFinish() {
+        hasFinishedRestoringWindows = true
+        // Released one main-actor turn later rather than inside the notification, to
+        // give AppKit room to order the restored windows in. That this is late enough
+        // is checked by hand, not by the tests (see the scene-state-restoration
+        // proposal, landing step 5).
+        Task { @MainActor in
+            self.releaseHeldScenes()
+        }
+    }
+
+    private func releaseHeldScenes() {
+        for case let scene as any SceneRestorationParticipant in scenesAwaitingRestorationCompletion.allObjects {
+            scene.isAwaitingRestorationCompletion = false
+        }
+        scenesAwaitingRestorationCompletion.removeAllObjects()
+    }
+
     /// Forgets every registration and the restoration progress. For tests.
     func removeAllRegistrations() {
         windowRestorers.removeAll()
+        releaseHeldScenes()
         hasFinishedRestoringWindows = false
     }
 }

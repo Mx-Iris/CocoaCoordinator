@@ -156,6 +156,14 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: NSRespo
 
 extension Coordinating {
     func canBeRemovedAsChild() -> Bool {
+        #if StateRestoration
+        // A restored scene's window is not on screen until AppKit orders it in, which
+        // happens after restoration; pruning it before then would release it.
+        if let restorationParticipant = self as? any SceneRestorationParticipant,
+           restorationParticipant.isAwaitingRestorationCompletion {
+            return false
+        }
+        #endif
         if let viewPresentable = self as? any ViewPresentable {
             return viewPresentable.canBeRemovedAsChild()
         } else if let windowPresentable = self as? any WindowPresentable {

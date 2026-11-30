@@ -52,6 +52,10 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
     open var restorationRoute: Route? { nil }
 
     private var isRestorationEncodingInstalled = false
+
+    /// Set on a scene rebuilt by state restoration until AppKit has finished restoring
+    /// windows, so the scene is not pruned before AppKit orders its window in.
+    var isAwaitingRestorationCompletion = false
     #endif
 
     public init(windowController: Transition.WindowController, initialRoute: Route?) {
@@ -224,6 +228,7 @@ extension SceneCoordinator {
 @MainActor
 protocol SceneRestorationParticipant: AnyObject {
     var restorationIdentifier: NSUserInterfaceItemIdentifier? { get set }
+    var isAwaitingRestorationCompletion: Bool { get set }
 }
 
 extension SceneCoordinator: SceneRestorationParticipant {}

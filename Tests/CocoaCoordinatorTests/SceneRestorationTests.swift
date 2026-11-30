@@ -347,4 +347,83 @@ final class SceneRestorationHandlerTests: XCTestCase {
     }
 }
 
+// MARK: - Holding restored scenes
+
+@MainActor
+final class SceneRestorationHoldingTests: XCTestCase {
+    private let sceneIdentifier = NSUserInterfaceItemIdentifier("TestScene")
+
+    override func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated { SceneRestorationRegistry.shared.removeAllRegistrations() }
+    }
+
+    override func tearDown() {
+        MainActor.assumeIsolated { SceneRestorationRegistry.shared.removeAllRegistrations() }
+        super.tearDown()
+    }
+
+    /// Registers the test scene and has AppKit's entry point restore it. The restored
+    /// window is never ordered in, like a window AppKit has not shown yet.
+    private func restoreScene(into appCoordinator: RestorationTestAppCoordinator) throws -> RestorableTestSceneCoordinator {
+        var restoredScene: RestorableTestSceneCoordinator?
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            let scene = RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+            restoredScene = scene
+            return scene
+        }
+        let previousScene = RestorableTestSceneCoordinator()
+        previousScene.restorationIdentifier = sceneIdentifier
+        previousScene.routeToRestore = .list
+        let state = try encodeRestorableState(of: previousScene.recordingWindowController)
+        SceneRestorationHandler.restoreWindow(withIdentifier: sceneIdentifier, state: state) { _, _ in }
+        return try XCTUnwrap(restoredScene)
+    }
+
+    private func finishRestoringWindows() {
+        NotificationCenter.default.post(name: NSApplication.didFinishRestoringWindowsNotification, object: NSApplication.shared)
+        // The hold is released one main-actor turn after the notification.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    }
+
+    func testRestoredSceneSurvivesPruningBeforeRestorationFinishes() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        let scene = try restoreScene(into: appCoordinator)
+
+        appCoordinator.removeChildrenIfNeeded()
+
+        XCTAssertTrue(appCoordinator.children.contains { $0 === scene })
+    }
+
+    func testRestoredSceneIsPrunableAfterRestorationFinishes() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        let scene = try restoreScene(into: appCoordinator)
+
+        finishRestoringWindows()
+        appCoordinator.removeChildrenIfNeeded()
+
+        XCTAssertFalse(appCoordinator.children.contains { $0 === scene })
+    }
+
+    func testSceneRestoredAfterRestorationFinishedIsNotHeld() throws {
+        let appCoordinator = RestorationTestAppCoordinator(initialRoute: nil)
+        var restoredScene: RestorableTestSceneCoordinator?
+        appCoordinator.registerSceneRestoration(sceneIdentifier, routeType: RestorableTestRoute.self) { restoredRoute in
+            let scene = RestorableTestSceneCoordinator(initialRoute: restoredRoute)
+            restoredScene = scene
+            return scene
+        }
+        finishRestoringWindows()
+        let previousScene = RestorableTestSceneCoordinator()
+        previousScene.restorationIdentifier = sceneIdentifier
+        let state = try encodeRestorableState(of: previousScene.recordingWindowController)
+
+        SceneRestorationHandler.restoreWindow(withIdentifier: sceneIdentifier, state: state) { _, _ in }
+        appCoordinator.removeChildrenIfNeeded()
+
+        let scene = try XCTUnwrap(restoredScene)
+        XCTAssertFalse(appCoordinator.children.contains { $0 === scene })
+    }
+}
+
 #endif

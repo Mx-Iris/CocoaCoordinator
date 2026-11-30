@@ -442,9 +442,10 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
    - 行为：`testRestoreWithUndecodableRouteFallsBackToNilRoute`
    - 行为：`testRestorationHandlerObjectiveCNameIsStable`
    - 另加：`testRestoredSceneTakesRegisteredIdentifier`、`testRestoreWithoutSavedRoutePassesNilRoute`、`testRestoreAfterAppCoordinatorReleasedCompletesWithNilWindow`
-4. **恢复期间的持有** —— `isAwaitingRestorationCompletion`、`canBeRemovedAsChild()`
+4. **恢复期间的持有**（已完成） —— `isAwaitingRestorationCompletion`、`canBeRemovedAsChild()`
    - 行为：`testRestoredSceneSurvivesPruningBeforeRestorationFinishes`
    - 行为：`testRestoredSceneIsPrunableAfterRestorationFinishes`
+   - 另加：`testSceneRestoredAfterRestorationFinishedIsNotHeld`
 5. **端到端手测**（用户在本机运行，一次性的最小 App，不进仓库）
    - 行为：Command-Q 退出再启动，窗口位置、大小与 `restorationRoute` 指向的内容都恢复。
    - 行为：确认 `encodeRestorableState(with:backgroundQueue:)` 路径也会经过 hook；不经过就在 hook 里补覆写这个变体。
@@ -473,3 +474,4 @@ README 新增「State restoration」一节（开启 trait 的写法、三个调�
 | 2026-11-30 | FrameworkToolbox 改用远端依赖 | 原计划照 UXKitCoordinator 写「本地路径优先」，但 FrameworkToolbox 不是本仓库的同级目录，在 `.worktrees/` 里相对路径会解析错位；其它依赖它的包（swift-build-slot、swift-device-input）也都直接写远端 `from: "0.21.0"`，照此办理 |
 | 2026-11-30 | 第 2 步完成 | 恢复入口的类在这一步先建成只回 `nil` 的空壳（窗口配置要引用它），第 3 步补全；KVO 检查改为「类名含有 `NSKVONotifying_`」，测试发现 Swift 类的 KVO 子类名以 `..` 开头，FrameworkToolbox 的同类检查有同样漏洞，记为后续项 |
 | 2026-11-30 | 第 3 步完成 | 新增一条提案没写的行为：构造闭包返回的 scene 没设 `restorationIdentifier` 时，库替它设成注册时的 identifier，否则恢复出的窗口下次重启就不再可恢复；提案「详细设计」里的调用点示例同步去掉了闭包里重复设置 identifier 的那一行 |
+| 2026-11-30 | 第 4 步完成 | 按方案实现；先写的「恢复结束前不被移除」测试在实现前确实失败。恢复流程结束后才恢复出的 scene 不再标记，避免永远不被移除 |

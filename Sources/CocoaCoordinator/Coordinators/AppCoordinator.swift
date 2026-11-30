@@ -74,10 +74,14 @@ extension AppCoordinator {
             guard let self else { return nil }
             let restoredRoute = SceneRestorationCoding.decodeRoute(routeType, from: state)
             let scene = makeScene(restoredRoute)
-            if let participant = scene as? any SceneRestorationParticipant, participant.restorationIdentifier == nil {
+            let participant = scene as? any SceneRestorationParticipant
+            if let participant, participant.restorationIdentifier == nil {
                 participant.restorationIdentifier = identifier
             }
             self.addChild(scene)
+            if let participant {
+                SceneRestorationRegistry.shared.holdUntilRestorationFinishes(participant)
+            }
             return scene.windowController.window
         }
     }
