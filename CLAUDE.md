@@ -13,17 +13,25 @@ swift test
 
 # Build specific target
 swift build --target CocoaCoordinator
+
+# Same, with the optional StateRestoration trait (pulls in FrameworkToolbox)
+swift build --traits StateRestoration
+swift test --traits StateRestoration
 ```
+
+Verify both ways: code behind `#if StateRestoration` is invisible to a plain `swift build`, and the plain build must stay free of FrameworkToolbox.
 
 ## Package Structure
 
 | Target | Depends On | Purpose |
 |---|---|---|
-| `CocoaCoordinator` | AppKit | Core framework |
+| `CocoaCoordinator` | AppKit; `ObjCRuntimeToolbox` (FrameworkToolbox) only with the `StateRestoration` trait | Core framework |
 | `RxCocoaCoordinator` | CocoaCoordinator + RxSwift/RxCocoa | Reactive extensions |
 | `CocoaCoordinatorTests` | CocoaCoordinator | Unit tests (headless; never order windows in unless guarded by XCTSkip) |
 
 `OpenUXKitCoordinator`/`UXKitCoordinator` were extracted into a separate package.
+
+The manifest is tools version 6.1 for package traits but keeps `swiftLanguageModes: [.v5]`; the sources have not been migrated to the Swift 6 language mode.
 
 ## Architecture: Abstraction Hierarchy
 
@@ -59,6 +67,8 @@ The framework implements the Coordinator pattern for macOS (AppKit). Abstraction
 
 **`AppCoordinator<Route>`** — Application-level coordinator over `AppTransition`; manages multiple SceneCoordinators (multi-window apps) and inserts itself behind `NSApplication` in the responder chain.
 
+**State restoration** (`StateRestoration` trait, `Sources/CocoaCoordinator/Restoration/`) — a scene with `restorationIdentifier` set gets its root window marked restorable and its `restorationRoute` (Codable, chosen by the subclass) saved with the window's restorable state; `AppCoordinator.registerSceneRestoration(_:routeType:makeScene:)` maps the identifier to a closure that rebuilds the scene from the decoded route on relaunch. AppKit collects restorable state only from the window, its delegate, its window controller and its document, so `SceneRestorationEncodingHook` (FrameworkToolbox `@DynamicSubclassHook`) swaps the window controller *instance's* class to add the route in `encodeRestorableState(with:)`. `SceneRestorationHandler` is the `NSWindowRestoration` class, `SceneRestorationRegistry` the identifier table. See `docs/Evolutions/draft-scene-state-restoration.md`.
+
 **`RedirectionRouter<ParentRoute, Route>`** — Translates child-module routes to parent routes.
 
 ## Key Invariants (do not break)
@@ -73,6 +83,7 @@ The framework implements the Coordinator pattern for macOS (AppKit). Abstraction
 - **Initial route** executes synchronously in `init(initialRoute:)`; `completeTransition` fires inside the transition completion. Transitions that need a visible window (sheets, popovers) should be triggered after `showWindow`.
 - **Responder chain**: `setupNextResponder()` is idempotent and re-applied before every transition. AppKit may rewrite a VC's `nextResponder` when views move between windows; apps sensitive to the gap can call `setupNextResponder()` from `viewDidAppear`/`windowDidBecomeKey`.
 - **Presentation callback dispatch**: `presented(from:)` must stay off `Presentable`. `NSViewController`/`NSWindowController` adopt `Presentable` in a library extension, and a requirement there would bind statically for every subclass — the original bug. Every library call site goes through `notifyPresented(from:)`, never a direct call. On `Coordinator` and `RedirectionRouter`, both the `PresentationObserving` conformance on the class declaration and the class-body `open func presented(from:)` are load-bearing: moved into an extension, subclass overrides stop compiling or stop being reached. Do not make these protocols `@objc` again: that exposes unprefixed `viewController`/`windowController` selectors on every AppKit controller and silently misses generic view controllers. The tests in `CoordinatorTests` under "Presentation callbacks" pin all of this.
+- **State restoration** (all of it inside `#if StateRestoration`; nothing restoration-related may compile without the trait): `SceneRestorationHandler`'s `@objc(CocoaCoordinatorSceneRestorationHandler)` name and `SceneRestorationCoding.routeKey` are part of the persisted archive — renaming either orphans every saved window. The encoding hook must be installed before anything key-value observes the window controller; the KVO check matches `NSKVONotifying_` *anywhere* in the class name because a Swift class's KVO subclass is `..NSKVONotifying_<Module>.<Type>` (FrameworkToolbox's own prefix check misses it). Restored scenes are held out of pruning (`isAwaitingRestorationCompletion`, checked first in `canBeRemovedAsChild()`) until one main-actor turn after `NSApplication.didFinishRestoringWindowsNotification`, because their windows are not on screen yet when AppKit's restoration entry point returns. `invalidateRestorableState()` is called from `SceneCoordinator.performTransition`'s completion, not `completeTransition(for:)`, which subclasses override without calling super.
 
 ## Transition Factory Map
 

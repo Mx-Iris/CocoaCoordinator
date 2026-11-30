@@ -81,6 +81,55 @@ Custom transitions built with `Transition(presentables:perform:)` deliver the ca
 
 > **Upgrading:** earlier versions never delivered this callback to subclasses, so any `presented(from:)` you wrote was dead code. Coordinator subclasses get a compile error asking for `override`, after which the method starts running. View and window controller subclasses need `PresentationObserving` added to start receiving it. Both are worth reviewing for side effects that had never run. Code that called `presented(from:)` on an `any Presentable` should call `notifyPresented(from:)` instead. See `docs/PresentationCallbackDispatch.md`.
 
+## State Restoration
+
+Windows driven by a `SceneCoordinator` can come back after a relaunch through AppKit's window restoration, content included. The feature is behind the `StateRestoration` package trait, off by default: without it the library compiles exactly as before and does not depend on [FrameworkToolbox](https://github.com/Mx-Iris/FrameworkToolbox).
+
+Enable the trait on the dependency (in Xcode 26.4 or later, in the Package Dependencies view):
+
+```swift
+.package(url: "https://github.com/Mx-Iris/CocoaCoordinator", from: "<version>", traits: ["StateRestoration"])
+```
+
+Give the scene a `restorationIdentifier` and tell it which route rebuilds its current content. Routes are commands, so return the route that leads to the current state, not the last one that ran:
+
+```swift
+enum LibraryRoute: Routable, Codable {
+    case list
+    case detail(itemID: UUID)
+    case showSettingsSheet
+}
+
+final class LibrarySceneCoordinator: SceneCoordinator<LibraryRoute, BasicSceneTransition> {
+    private var selectedItemID: UUID?
+
+    override var restorationRoute: LibraryRoute? {
+        selectedItemID.map { .detail(itemID: $0) } ?? .list
+    }
+}
+
+let scene = LibrarySceneCoordinator(windowController: LibraryWindowController(), initialRoute: .list)
+scene.restorationIdentifier = "Library"
+```
+
+Register how to rebuild the scene on the app coordinator, no later than `applicationWillFinishLaunching(_:)` — AppKit restores windows right after it:
+
+```swift
+func applicationWillFinishLaunching(_ notification: Notification) {
+    appCoordinator.registerSceneRestoration("Library", routeType: LibraryRoute.self) { restoredRoute in
+        LibrarySceneCoordinator(windowController: LibraryWindowController(), initialRoute: restoredRoute ?? .list)
+    }
+}
+```
+
+On relaunch the closure receives the saved route (or `nil` when none was saved or it no longer decodes), the scene is added as a child of the app coordinator, and AppKit restores the window's frame and tabs around it.
+
+- **No base class, no forwarding.** AppKit asks only the window controller for its state, so the library swaps the window controller instance's class at run time to add the route. Your own `encodeRestorableState(with:)` override keeps running.
+- **Set `restorationIdentifier` before key-value observing the window controller.** An instance that already carries a KVO subclass cannot take the swap; its window is still restored, but not its route (a fault is logged).
+- **Saving happens when the state is invalidated.** The scene invalidates it after every transition; if something outside the routes changes what `restorationRoute` returns, call `rootWindowController.invalidateRestorableState()`.
+- Setting `restorationIdentifier` loads the root window and becomes the window's `identifier`.
+- Force-quitting discards the saved state; test with ⌘Q. Document-based windows are restored by `NSDocumentController` and are not covered.
+
 ## Reactive Extensions
 
 The `RxCocoaCoordinator` target provides RxSwift bindings:
@@ -93,7 +142,8 @@ coordinator.rx.didCompleteTransition().subscribe(onNext: { route in ... })
 ## Requirements
 
 - macOS 11+
-- Swift 5.9+
+- Swift 6.1+ (the package manifest uses package traits; the library itself builds in the Swift 5 language mode)
+- With `StateRestoration` off, Swift 6.2+ does not fetch FrameworkToolbox at all; Swift 6.1 fetches it but does not build it
 
 ## Acknowledgments
 
