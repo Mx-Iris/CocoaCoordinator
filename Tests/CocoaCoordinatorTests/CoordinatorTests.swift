@@ -619,20 +619,28 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
     }
 
-    // MARK: Container lookup
+    // MARK: Embedding containers
 
-    func testContainedViewControllerFindsTheOwningViewController() {
+    /// A plain view as the container: its owning view controller, found through the
+    /// responder chain, becomes the parent. An `NSView` subclass must pick the `NSView`
+    /// overload without ambiguity against the deprecated `Container` one.
+    func testEmbedInViewUsesTheViewsOwningViewControllerAsParent() {
         let owningViewController = TestViewController()
-        let childView = NSView()
-        owningViewController.view.addSubview(childView)
+        let containerView = NSStackView()
+        owningViewController.view.addSubview(containerView)
+        let embeddedViewController = TestViewController()
 
-        XCTAssertTrue(childView.containedViewController === owningViewController)
+        BasicViewTransition.embed(embeddedViewController, in: containerView).perform(on: nil, in: nil, with: .default, completion: nil)
+
+        XCTAssertTrue(embeddedViewController.parent === owningViewController)
+        XCTAssertTrue(embeddedViewController.view.superview === containerView)
     }
 
     /// The responder chain continues past the window into the window controller and
     /// whatever the library inserted behind it. A view controller found there does not
-    /// contain the view, so the walk must stop at the window.
-    func testContainedViewControllerStopsAtTheWindow() {
+    /// contain the view, so the lookup stops at the window and the transition's own
+    /// view controller becomes the parent instead.
+    func testEmbedInViewStopsLookingForAnOwnerAtTheWindow() {
         let bareWindow = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.titled],
@@ -649,8 +657,26 @@ final class CoordinatorTests: XCTestCase {
 
         let orphanView = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
         bareWindow.contentView?.addSubview(orphanView)
+        let contextViewController = TestViewController()
+        let embeddedViewController = TestViewController()
 
-        XCTAssertNil(orphanView.containedViewController)
+        BasicViewTransition.embed(embeddedViewController, in: orphanView).perform(on: nil, in: contextViewController, with: .default, completion: nil)
+
+        XCTAssertTrue(embeddedViewController.parent === contextViewController)
+        XCTAssertTrue(embeddedViewController.view.superview === orphanView)
+    }
+
+    /// Uses the deprecated overload on purpose; the deprecation keeps it from warning.
+    @available(*, deprecated)
+    func testDeprecatedContainerOverloadStillEmbeds() {
+        let containerViewController = TestViewController()
+        let container: any Container = containerViewController
+        let embeddedViewController = TestViewController()
+
+        BasicViewTransition.embed(embeddedViewController, in: container).perform(on: nil, in: nil, with: .default, completion: nil)
+
+        XCTAssertTrue(embeddedViewController.parent === containerViewController)
+        XCTAssertTrue(embeddedViewController.view.superview === containerViewController.view)
     }
 
     // MARK: Transition options

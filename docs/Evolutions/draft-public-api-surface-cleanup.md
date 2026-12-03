@@ -438,12 +438,11 @@ return .route(.present, on: mainCoordinator)
    - 行为：`testPresentOnRootPresentsFromTheRootEvenWhenItAlreadyPresents`
    - 行为：`testDeprecatedPresentationSpellingsStillPresent`（旧类型名、旧 `.animator(animator:)` 拼写与废弃的 `present(onRoot:)`）
    - 行为：`testDismissToRootDismissesAllPresentedViewControllers` 与 `testDismissTargetsTheMostRecentlyPresentedViewController` 改经 `dismissToRoot()` / `dismiss()` 转场验证，不再直接调用废弃方法
-2. **`embed` / `transition(to:in:)` 的两组重载** —— 改动地图里 `Container.swift`、`Transition+Embed.swift`
-   - 行为：`embedInViewUsesOwningViewControllerAsParent`
-   - 行为：`embedInViewControllerAddsChildAndPinsItsView`
-   - 行为：`embedInViewWithoutOwningViewControllerFallsBackToContext`
-   - 行为：`transitionInViewControllerSwapsEmbeddedChildren`
-   - 行为：`deprecatedContainerOverloadStillEmbeds`
+2. **`embed` / `transition(to:in:)` 的两组重载**（已完成）—— 改动地图里 `Container.swift`、`Transition+Embed.swift`
+   - 行为：`testEmbedInViewUsesTheViewsOwningViewControllerAsParent`（容器是 `NSStackView`，顺带确认 `NSView` 子类不与废弃重载产生歧义）
+   - 行为：`testEmbedInViewStopsLookingForAnOwnerAtTheWindow`（同时覆盖「找不到所属视图控制器时退回上下文」）
+   - 行为：`testDeprecatedContainerOverloadStillEmbeds`
+   - 行为：现有的 `testEmbedReplacesAndRemoveEmbeddedCleansUp`、`testTransitionToSwapsTheEmbeddedChild`、`testTransitionToFallsBackToEmbedOnAnEmptyContainer` 改走 `NSViewController` 重载后照常通过
 3. **标签统一、`route(on:to:)`、`closePopoverInContextWindow()`** —— 改动地图里 `Transition+TabView.swift`、`Transition+SplitView.swift`、`Transition+Init.swift` 的 `route` 与 `multiple`、`Transition+Window.swift`
    - 行为：`selectItemSelectsTabAtIndex`
    - 行为：`removeItemRemovesTabAtIndex`
@@ -477,3 +476,4 @@ return .route(.present, on: mainCoordinator)
 | 2026-12-03 | 用户批准，排在关联提案之后实现 | 状态改为 Accepted；依赖关联提案的 `Transition.Context` 与完成观察入口，所以从它的功能分支切出 |
 | 2026-12-03 | 开始实现 | 状态改为 In Progress，分支从 `feature/core-abstraction-consolidation` 切出 |
 | 2026-12-03 | 测试沿用现有 XCTest 写法，「popover 默认 `.transient`」不单独测试 | 与关联提案相同，新测试照 `test` 前缀命名、行为名改成实际测试名。`present(_:asPopoverRelativeTo:…)` 创建的 `NSPopover` 拿不到，默认值只能从签名上看出，改为测试呈现的来源（最近呈现者 / 根）与旧拼写的转发 |
+| 2026-12-03 | 四个新重载经两个私有实现、以闭包读取容器 | 保持旧实现「执行转场时才读取容器的视图与所属视图控制器」的时机，创建转场时不会提前加载容器视图控制器的视图；废弃的 `Container` 重载也复用同一实现。原先 `Container.swift` 里递归的查找改写成 `NSView.owningViewController` 的循环，语义不变 |
