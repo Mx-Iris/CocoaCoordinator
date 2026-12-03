@@ -6,6 +6,11 @@ enum TestRoute: Routable, Equatable {
     case next
 }
 
+/// Routes of a child module, mapped onto `TestRoute` by a redirection router.
+enum ChildTestRoute: Routable, Equatable {
+    case detail
+}
+
 /// A view controller usable without a nib in headless tests.
 final class TestViewController: NSViewController {
     override func loadView() {
@@ -73,6 +78,36 @@ final class TestSceneCoordinator: SceneCoordinator<TestRoute, BasicSceneTransiti
 
     override func prepareTransition(for route: TestRoute) -> BasicSceneTransition {
         .none()
+    }
+}
+
+/// A router written before `trigger(_:with:completion:)` became the requirement: it
+/// implements only `contextTrigger`. Its conformance is expected to warn that a
+/// deprecated default implementation satisfies `trigger(_:with:completion:)`.
+@MainActor
+final class LegacyContextTriggerRouter: Router {
+    private(set) var triggeredRoutes: [TestRoute] = []
+
+    func contextTrigger(_ route: TestRoute, with options: TransitionOptions, completion: ContextPresentationHandler?) {
+        triggeredRoutes.append(route)
+        completion?(AppTransition.none())
+    }
+}
+
+/// A router that implements only the current requirement.
+@MainActor
+final class TriggerOnlyRouter: Router {
+    private(set) var triggeredRoutes: [TestRoute] = []
+
+    /// Calls the completion a second time, as a careless custom router might.
+    var callsCompletionTwice = false
+
+    func trigger(_ route: TestRoute, with options: TransitionOptions, completion: PresentationHandler?) {
+        triggeredRoutes.append(route)
+        completion?()
+        if callsCompletionTwice {
+            completion?()
+        }
     }
 }
 

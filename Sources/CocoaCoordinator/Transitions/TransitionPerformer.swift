@@ -1,3 +1,4 @@
+@available(*, deprecated, message: "Coordinating declares performTransition(_:with:completion:) itself.")
 @MainActor
 public protocol TransitionPerformer<Transition> {
     /// The type of transitions that can be executed on the rootViewController.

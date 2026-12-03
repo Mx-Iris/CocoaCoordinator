@@ -67,6 +67,12 @@ open class RedirectionRouter<ParentRoute: Routable, Route: Routable>: Router, Vi
 
     // MARK: Methods
 
+    /// Triggers the parent route that `route` maps to on the parent router.
+    open func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?) {
+        parent.trigger(mapToParentRoute(route), with: options, completion: completion)
+    }
+
+    @available(*, deprecated, renamed: "trigger(_:with:completion:)")
     open func contextTrigger(_ route: Route,
                              with options: TransitionOptions,
                              completion: ContextPresentationHandler?) {

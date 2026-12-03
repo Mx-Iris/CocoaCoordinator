@@ -336,6 +336,96 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertEqual(completedRoutes, [.next])
     }
 
+    // MARK: Routers
+
+    func testCoordinatorTriggerRunsTheTransitionAndCallsTheCompletion() {
+        var transitionRan = false
+        let coordinator = TestViewCoordinator { _ in
+            BasicViewTransition(presentables: []) { _, completion in
+                transitionRan = true
+                completion()
+            }
+        }
+
+        var completed = false
+        coordinator.trigger(.next, with: .default) { completed = true }
+
+        XCTAssertTrue(transitionRan)
+        XCTAssertTrue(completed)
+    }
+
+    func testRouterImplementingOnlyContextTriggerStillTriggers() {
+        let legacyRouter = LegacyContextTriggerRouter()
+        let router: any Router<TestRoute> = legacyRouter
+
+        var completed = false
+        router.trigger(.next) { completed = true }
+
+        XCTAssertEqual(legacyRouter.triggeredRoutes, [.next])
+        XCTAssertTrue(completed)
+    }
+
+    /// Calls the deprecated requirement on purpose; the deprecation keeps the call from
+    /// warning.
+    @available(*, deprecated)
+    func testRouterImplementingOnlyTriggerAnswersContextTriggerWithAnEmptyContext() {
+        let triggerOnlyRouter = TriggerOnlyRouter()
+        let router: any Router<TestRoute> = triggerOnlyRouter
+
+        var reportedPresentables: [any Presentable]?
+        router.contextTrigger(.next, with: .default) { context in
+            reportedPresentables = context.presentables
+        }
+
+        XCTAssertEqual(triggerOnlyRouter.triggeredRoutes, [.next])
+        XCTAssertEqual(reportedPresentables?.count, 0)
+    }
+
+    func testTriggerAndWaitReturnsAfterTheTransitionCompletes() async {
+        let driver = ManualTransitionDriver()
+        let coordinator = TestViewCoordinator { _ in driver.makeTransition() }
+
+        var returned = false
+        let waitingTask = Task {
+            await coordinator.triggerAndWait(.next)
+            returned = true
+        }
+        for _ in 0..<100 where driver.pendingCompletion == nil {
+            await Task.yield()
+        }
+        XCTAssertNotNil(driver.pendingCompletion, "The transition should have started.")
+        XCTAssertFalse(returned)
+
+        driver.finish()
+        await waitingTask.value
+
+        XCTAssertTrue(returned)
+    }
+
+    func testTriggerAndWaitReturnsOnceWhenTheRouterCallsItsCompletionTwice() async {
+        let triggerOnlyRouter = TriggerOnlyRouter()
+        triggerOnlyRouter.callsCompletionTwice = true
+
+        await triggerOnlyRouter.triggerAndWait(.next)
+
+        XCTAssertEqual(triggerOnlyRouter.triggeredRoutes, [.next])
+    }
+
+    func testRedirectionRouterTriggersTheMappedRouteOnTheParent() {
+        let parentRouter = TriggerOnlyRouter()
+        let redirectionRouter = RedirectionRouter<TestRoute, ChildTestRoute>(
+            viewController: TestViewController(),
+            parent: parentRouter,
+            map: { _ in .next }
+        )
+
+        var completed = false
+        redirectionRouter.trigger(.detail) { completed = true }
+
+        XCTAssertEqual(parentRouter.triggeredRoutes, [.next])
+        XCTAssertTrue(completed)
+    }
+
     func testRouteTransitionReportsCompletionOnTheRoutedCoordinator() {
         let appCoordinator = TestAppCoordinator(initialRoute: nil)
         let routedCoordinator = HookRecordingViewCoordinator()

@@ -32,7 +32,21 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: Coordin
         transition.presentables.compactMap { $0 as? (any Coordinating) }.forEach(addChild(_:))
     }
 
+    ///
+    /// Triggers `route`: prepares its transition, performs it, and once it has
+    /// finished calls `completion`, then reports the route to `completeTransition(for:)`
+    /// and to the observers of `completedRoutes()`.
+    ///
+    open func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?) {
+        performRoute(route, with: options) { _ in completion?() }
+    }
+
+    @available(*, deprecated, renamed: "trigger(_:with:completion:)")
     open func contextTrigger(_ route: Route, with options: TransitionOptions = .default, completion: ContextPresentationHandler? = nil) {
+        performRoute(route, with: options, completion: completion)
+    }
+
+    private func performRoute(_ route: Route, with options: TransitionOptions, completion: ContextPresentationHandler?) {
         let transition = prepareTransition(for: route)
         performTransition(transition, with: options) { [weak self] in
             guard let self else { return }
@@ -126,3 +140,7 @@ extension Coordinator {
         })
     }
 }
+
+/// Kept so code that treats a coordinator as `any TransitionPerformer` still compiles.
+@available(*, deprecated, message: "Coordinating declares performTransition(_:with:completion:) itself.")
+extension Coordinator: TransitionPerformer {}

@@ -700,14 +700,14 @@ trigger(.initial)
    - 行为：`testDeprecatedPerformClosureReceivesTheViewControllerWithoutFallback`
    - 行为：`testCompletionGuardReportsDroppedCompletion` 与 `testCompletionGuardReportsDoubleCall` 改用新闭包后照常通过
    - 检查点：库的构建零废弃警告（已确认，两种配置都是）。
-5. **`Router` 以 `trigger` 为要求** —— 改动地图里 `Router`、`RedirectionRouter`、`Coordinator` 的 `trigger` / `contextTrigger`、`TransitionPerformer`、`TransitionContext.swift`、`TestSupport.swift`
-   - 行为：`coordinatorTriggerRunsTransitionAndCallsCompletion`
-   - 行为：`routerImplementingOnlyContextTriggerStillTriggers`
-   - 行为：`routerImplementingOnlyTriggerAnswersContextTriggerWithEmptyContext`
-   - 行为：`triggerAndWaitReturnsAfterTransitionCompletes`
-   - 行为：`triggerAndWaitResumesOnceWhenRouterCallsCompletionTwice`
-   - 行为：`redirectionRouterForwardsTriggerToParentRoute`
-   - 检查点：验证「尚未验证」里关于废弃默认实现与废弃遵循的两条推测；库的构建零警告，只实现 `contextTrigger` 的测试替身在遵循处出现预期的废弃警告。
+5. **`Router` 以 `trigger` 为要求**（已完成）—— 改动地图里 `Router`、`RedirectionRouter`、`Coordinator` 的 `trigger` / `contextTrigger`、`TransitionPerformer`、`TransitionContext.swift`、`TestSupport.swift`
+   - 行为：`testCoordinatorTriggerRunsTheTransitionAndCallsTheCompletion`
+   - 行为：`testRouterImplementingOnlyContextTriggerStillTriggers`
+   - 行为：`testRouterImplementingOnlyTriggerAnswersContextTriggerWithAnEmptyContext`
+   - 行为：`testTriggerAndWaitReturnsAfterTheTransitionCompletes`
+   - 行为：`testTriggerAndWaitReturnsOnceWhenTheRouterCallsItsCompletionTwice`
+   - 行为：`testRedirectionRouterTriggersTheMappedRouteOnTheParent`
+   - 检查点：两条推测都已实测成立，结论记入决策日志。
 6. **文档** —— 改动地图里 `CLAUDE.md`、`README.md`
    - 行为：README 里的每段示例代码都能对照新 API 编译（人工核对）。
 
@@ -736,3 +736,4 @@ trigger(.initial)
 | 2026-12-03 | 「窗口从未加载」的测试改用基于 nib 名的窗口控制器 | 实测不带 nib 创建的 `NSWindowController(window: nil)` 一开始就报告 `isWindowLoaded == true`，没法证明判断过程不加载窗口；改用 `NSWindowController(windowNibName:)`（nib 不存在，也从未读取 `window`） |
 | 2026-12-03 | 观察者的增删拆成两层，`completedRoutes()` 用 `AsyncStream.makeStream` | `CoordinatorNode` 存类型擦除的观察者（`addCompletedRouteObserver(erasingRouteType:)`、`package` 的 `removeCompletedRouteObserver(withIdentifier:)`），`Coordinator` 提供按 `Route` 类型的 `package` 注册方法，两者用不同标签避免重载歧义。第 3 步计划里的「消费任务取消后不再接收」从外部观察不到（只体现在观察者表里），改为测试「移除观察者后不再被调用」 |
 | 2026-12-03 | `.multiple` 与回退分支经 internal 的 `perform(in:completion:)` 传递上下文 | 它把 `Context` 里未回退的视图控制器原样交给下一段，比在每处展开三个字段更不容易写错；`presentables` 也由私有存储加计算属性改为 `public let` |
+| 2026-12-03 | 「尚未验证」里关于废弃默认实现与废弃遵循的推测实测成立 | 两种配置下库与 RxCocoaCoordinator 的构建零警告：在已废弃的默认 `trigger` 体内调用已废弃的 `contextTrigger` 要求不报警，`@available(*, deprecated) extension Coordinator: TransitionPerformer {}` 也不报警；只实现 `contextTrigger` 的测试替身在遵循处收到「deprecated default implementation is used to satisfy instance method 'trigger(_:with:completion:)' required by protocol 'Router'」，提示文字就是迁移方法 |
