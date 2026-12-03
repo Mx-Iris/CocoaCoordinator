@@ -443,12 +443,12 @@ return .route(.present, on: mainCoordinator)
    - 行为：`testEmbedInViewStopsLookingForAnOwnerAtTheWindow`（同时覆盖「找不到所属视图控制器时退回上下文」）
    - 行为：`testDeprecatedContainerOverloadStillEmbeds`
    - 行为：现有的 `testEmbedReplacesAndRemoveEmbeddedCleansUp`、`testTransitionToSwapsTheEmbeddedChild`、`testTransitionToFallsBackToEmbedOnAnEmptyContainer` 改走 `NSViewController` 重载后照常通过
-3. **标签统一、`route(on:to:)`、`closePopoverInContextWindow()`** —— 改动地图里 `Transition+TabView.swift`、`Transition+SplitView.swift`、`Transition+Init.swift` 的 `route` 与 `multiple`、`Transition+Window.swift`
-   - 行为：`selectItemSelectsTabAtIndex`
-   - 行为：`removeItemRemovesTabAtIndex`
-   - 行为：`collapseItemAndExpandItemToggleSplitItem`
-   - 行为：`deprecatedRouteOnToStillRoutes`
-   - 行为：`closePopoverInContextWindowLeavesOtherWindowsPopoverOpen`（依赖 window server，无窗口服务时 `XCTSkip`）
+3. **标签统一、`route(on:to:)`、`closePopoverInContextWindow()`**（已完成）—— 改动地图里 `Transition+TabView.swift`、`Transition+SplitView.swift`、`Transition+Init.swift` 的 `route` 与 `multiple`、`Transition+Window.swift`
+   - 行为：`testSelectItemSelectsTheTabAtIndex`
+   - 行为：`testRemoveItemRemovesTheTabAtIndex`
+   - 行为：`testCollapseWithAnimatedFalseIsSynchronous` 改用 `collapseItem(at:)` / `expandItem(at:)` 后照常通过
+   - 行为：`testDeprecatedItemNamesStillWork`（`select(index:)`、`remove(at:)`、`collapse(itemAt:)`、`expand(itemAt:)`、`route(on:to:)`）
+   - 行为：`testClosePopoverInContextWindowLeavesOtherWindowsPopoverOpen`（本机有窗口服务，实际运行并通过）
 4. **Rx** —— 改动地图里 `Router+Rx.swift`、`Package.swift` 的测试目标、`RouterRxTests.swift`
    - 行为：`triggerBinderTriggersSynchronouslyOnMainThread`
    - 行为：`triggerBinderHopsToMainThreadFromBackgroundThread`
@@ -477,3 +477,4 @@ return .route(.present, on: mainCoordinator)
 | 2026-12-03 | 开始实现 | 状态改为 In Progress，分支从 `feature/core-abstraction-consolidation` 切出 |
 | 2026-12-03 | 测试沿用现有 XCTest 写法，「popover 默认 `.transient`」不单独测试 | 与关联提案相同，新测试照 `test` 前缀命名、行为名改成实际测试名。`present(_:asPopoverRelativeTo:…)` 创建的 `NSPopover` 拿不到，默认值只能从签名上看出，改为测试呈现的来源（最近呈现者 / 根）与旧拼写的转发 |
 | 2026-12-03 | 四个新重载经两个私有实现、以闭包读取容器 | 保持旧实现「执行转场时才读取容器的视图与所属视图控制器」的时机，创建转场时不会提前加载容器视图控制器的视图；废弃的 `Container` 重载也复用同一实现。原先 `Container.swift` 里递归的查找改写成 `NSView.owningViewController` 的循环，语义不变 |
+| 2026-12-03 | 判断 popover 是否关闭改看它的窗口是否可见 | 新测试等待被关 popover 的窗口离开屏幕，稳定通过；基线上一直失败的 `testGlobalPopoverShowsAndCloses` 判断的是「内容视图离开窗口」，很可能是同一处判据问题。它不属于本提案，留作后续单独修 |

@@ -159,6 +159,23 @@ extension Transition where WindowController: NSWindowController {
     }
 
     ///
+    /// Closes the popover that `.popover(_:relativeTo:of:preferredEdge:behavior:)`
+    /// opened in the context window, leaving other windows' popovers open.
+    ///
+    /// Does nothing if the context window is not loaded or shows no such popover.
+    /// `.closePopover()` closes the popovers of every window instead.
+    ///
+    public static func closePopoverInContextWindow() -> Self {
+        Self(presentables: []) { context, completion in
+            // A window that was never loaded cannot show a popover; do not load it.
+            if let contextWindow = context.windowController?.windowIfLoaded {
+                PopoverRegistry.shared.close(in: contextWindow)
+            }
+            completion()
+        }
+    }
+
+    ///
     /// Pulls the context window out of its tab group, leaving it standalone.
     ///
     /// Does nothing if the window is not currently tabbed.

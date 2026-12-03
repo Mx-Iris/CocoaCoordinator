@@ -505,7 +505,7 @@ final class CoordinatorTests: XCTestCase {
 
     func testRouteIncludesTheRoutedSceneCoordinatorAsAPresentable() {
         let sceneCoordinator = TestSceneCoordinator()
-        let transition = AppTransition.route(on: sceneCoordinator, to: .initial)
+        let transition = AppTransition.route(.initial, on: sceneCoordinator)
 
         XCTAssertTrue(transition.presentables.contains { presentable in
             (presentable as AnyObject) === sceneCoordinator
@@ -1120,14 +1120,14 @@ final class CoordinatorTests: XCTestCase {
         _ = splitViewController.view
 
         var completed = false
-        ViewTransition<NSSplitViewController>.collapse(itemAt: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false)) {
+        ViewTransition<NSSplitViewController>.collapseItem(at: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false)) {
             completed = true
         }
 
         XCTAssertTrue(completed)
         XCTAssertTrue(splitViewController.splitViewItems[0].isCollapsed)
 
-        ViewTransition<NSSplitViewController>.expand(itemAt: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false), completion: nil)
+        ViewTransition<NSSplitViewController>.expandItem(at: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false), completion: nil)
         XCTAssertFalse(splitViewController.splitViewItems[0].isCollapsed)
     }
 
@@ -1141,6 +1141,53 @@ final class CoordinatorTests: XCTestCase {
 
         let unknownActionItem = NSMenuItem(title: "Test", action: #selector(NSText.cut(_:)), keyEquivalent: "")
         XCTAssertFalse(coordinator.validateUserInterfaceItem(unknownActionItem))
+    }
+
+    // MARK: Tab and split items
+
+    func testSelectItemSelectsTheTabAtIndex() {
+        let tabViewController = NSTabViewController()
+        tabViewController.addTabViewItem(NSTabViewItem(viewController: TestViewController()))
+        tabViewController.addTabViewItem(NSTabViewItem(viewController: TestViewController()))
+
+        ViewTransition<NSTabViewController>.selectItem(at: 1).perform(on: nil, in: tabViewController, with: .default, completion: nil)
+
+        XCTAssertEqual(tabViewController.selectedTabViewItemIndex, 1)
+    }
+
+    func testRemoveItemRemovesTheTabAtIndex() {
+        let tabViewController = NSTabViewController()
+        let keptViewController = TestViewController()
+        let removedViewController = TestViewController()
+        tabViewController.addTabViewItem(NSTabViewItem(viewController: keptViewController))
+        tabViewController.addTabViewItem(NSTabViewItem(viewController: removedViewController))
+
+        ViewTransition<NSTabViewController>.removeItem(at: 1).perform(on: nil, in: tabViewController, with: .default, completion: nil)
+
+        XCTAssertEqual(tabViewController.tabViewItems.map(\.viewController), [keptViewController])
+    }
+
+    /// Uses the deprecated names on purpose; the deprecation keeps them from warning.
+    @available(*, deprecated)
+    func testDeprecatedItemNamesStillWork() {
+        let tabViewController = NSTabViewController()
+        tabViewController.addTabViewItem(NSTabViewItem(viewController: TestViewController()))
+        tabViewController.addTabViewItem(NSTabViewItem(viewController: TestViewController()))
+        ViewTransition<NSTabViewController>.select(index: 1).perform(on: nil, in: tabViewController, with: .default, completion: nil)
+        XCTAssertEqual(tabViewController.selectedTabViewItemIndex, 1)
+        ViewTransition<NSTabViewController>.remove(at: 0).perform(on: nil, in: tabViewController, with: .default, completion: nil)
+        XCTAssertEqual(tabViewController.tabViewItems.count, 1)
+
+        let splitViewController = NSSplitViewController()
+        splitViewController.addSplitViewItem(NSSplitViewItem(viewController: TestViewController()))
+        ViewTransition<NSSplitViewController>.collapse(itemAt: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false), completion: nil)
+        XCTAssertTrue(splitViewController.splitViewItems[0].isCollapsed)
+        ViewTransition<NSSplitViewController>.expand(itemAt: 0).perform(on: nil, in: splitViewController, with: TransitionOptions(animated: false), completion: nil)
+        XCTAssertFalse(splitViewController.splitViewItems[0].isCollapsed)
+
+        let routedCoordinator = HookRecordingViewCoordinator()
+        AppTransition.route(on: routedCoordinator, to: .next).perform(on: nil, in: nil, with: .default, completion: nil)
+        XCTAssertEqual(routedCoordinator.hookRoutes, [.next])
     }
 
     // MARK: Global (context-free) transitions
@@ -1227,6 +1274,52 @@ final class CoordinatorTests: XCTestCase {
 
         XCTAssertEqual(modalResponse, .cancel)
         XCTAssertNil(NSApplication.shared.modalWindow)
+    }
+
+    /// Closes only the popover anchored in the context window. Closing animates, so the
+    /// check waits for the closed popover's window to leave the screen.
+    func testClosePopoverInContextWindowLeavesOtherWindowsPopoverOpen() throws {
+        let firstHostViewController = TestViewController()
+        let firstWindow = NSWindow(contentViewController: firstHostViewController)
+        firstWindow.isReleasedWhenClosed = false
+        firstWindow.setFrame(NSRect(x: 0, y: 0, width: 300, height: 300), display: true)
+        firstWindow.orderFrontRegardless()
+        defer { firstWindow.close() }
+        let firstWindowController = NSWindowController(window: firstWindow)
+
+        let secondHostViewController = TestViewController()
+        let secondWindow = NSWindow(contentViewController: secondHostViewController)
+        secondWindow.isReleasedWhenClosed = false
+        secondWindow.setFrame(NSRect(x: 400, y: 0, width: 300, height: 300), display: true)
+        secondWindow.orderFrontRegardless()
+        defer { secondWindow.close() }
+
+        guard firstWindow.isVisible, secondWindow.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        let firstPopoverContent = TestViewController()
+        AppTransition
+            .popover(firstPopoverContent, relativeTo: firstHostViewController.view.bounds, of: firstHostViewController.view, preferredEdge: .minY)
+            .perform(on: nil, in: nil, with: .default, completion: nil)
+        let secondPopoverContent = TestViewController()
+        AppTransition
+            .popover(secondPopoverContent, relativeTo: secondHostViewController.view.bounds, of: secondHostViewController.view, preferredEdge: .minY)
+            .perform(on: nil, in: nil, with: .default, completion: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        guard firstPopoverContent.view.window?.isVisible == true, secondPopoverContent.view.window?.isVisible == true else {
+            throw XCTSkip("Popovers did not attach; this environment cannot display popovers.")
+        }
+        defer { AppTransition.closePopover().perform(on: nil, in: nil, with: .default, completion: nil) }
+
+        BasicSceneTransition.closePopoverInContextWindow().perform(on: firstWindowController, in: nil, with: .default, completion: nil)
+        let closeDeadline = Date().addingTimeInterval(2.0)
+        while firstPopoverContent.view.window?.isVisible == true, Date() < closeDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTAssertNotEqual(firstPopoverContent.view.window?.isVisible, true, "The context window's popover must close.")
+        XCTAssertEqual(secondPopoverContent.view.window?.isVisible, true, "A popover in another window must stay open.")
     }
 
     func testGlobalPopoverShowsAndCloses() throws {

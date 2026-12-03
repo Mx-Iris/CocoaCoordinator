@@ -3,11 +3,17 @@
 import AppKit
 
 extension Transition where ViewController: NSTabViewController {
-    public static func select(index: Int) -> Self {
+    /// Selects the tab view item at `tabIndex`.
+    public static func selectItem(at tabIndex: Int) -> Self {
         Self(presentables: []) { context, completion in
-            context.viewController?.selectedTabViewItemIndex = index
+            context.viewController?.selectedTabViewItemIndex = tabIndex
             completion()
         }
+    }
+
+    @available(*, deprecated, renamed: "selectItem(at:)")
+    public static func select(index: Int) -> Self {
+        selectItem(at: index)
     }
 
     public static func set(_ presentables: [any ViewPresentable]) -> Self {
@@ -50,7 +56,13 @@ extension Transition where ViewController: NSTabViewController {
         }
     }
 
+    @available(*, deprecated, renamed: "removeItem(at:)")
     public static func remove(at tabIndex: Int) -> Self {
+        removeItem(at: tabIndex)
+    }
+
+    /// Removes the tab view item at `tabIndex`; does nothing if there is none.
+    public static func removeItem(at tabIndex: Int) -> Self {
         Self(presentables: []) { context, completion in
             guard let tabViewController = context.viewController,
                   tabViewController.tabViewItems.indices.contains(tabIndex)

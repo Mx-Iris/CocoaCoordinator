@@ -71,7 +71,7 @@ extension Transition {
         }
     }
 
-    public static func multiple<C: Collection>(_ transitions: C) -> Self where C.Element == Transition {
+    public static func multiple<Transitions: Collection>(_ transitions: Transitions) -> Self where Transitions.Element == Transition {
         return Self(presentables: transitions.flatMap { $0.presentables }) { context, completion in
             guard let firstTransition = transitions.first else {
                 completion()
@@ -104,6 +104,7 @@ extension Transition {
         }
     }
 
+    @available(*, deprecated, renamed: "route(_:on:)")
     public static func route<RoutedCoordinator: Coordinating>(on coordinator: RoutedCoordinator, to route: RoutedCoordinator.Route) -> Self {
         self.route(route, on: coordinator)
     }

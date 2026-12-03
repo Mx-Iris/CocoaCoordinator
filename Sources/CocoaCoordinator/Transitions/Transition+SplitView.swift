@@ -87,12 +87,26 @@ extension Transition where ViewController: NSSplitViewController {
         }
     }
 
-    public static func collapse(itemAt itemIndex: Int) -> Self {
+    /// Collapses the split view item at `itemIndex`, animated unless the transition
+    /// options disable it.
+    public static func collapseItem(at itemIndex: Int) -> Self {
         setCollapsed(true, itemAt: itemIndex)
     }
 
-    public static func expand(itemAt itemIndex: Int) -> Self {
+    /// Expands the split view item at `itemIndex`, animated unless the transition
+    /// options disable it.
+    public static func expandItem(at itemIndex: Int) -> Self {
         setCollapsed(false, itemAt: itemIndex)
+    }
+
+    @available(*, deprecated, renamed: "collapseItem(at:)")
+    public static func collapse(itemAt itemIndex: Int) -> Self {
+        collapseItem(at: itemIndex)
+    }
+
+    @available(*, deprecated, renamed: "expandItem(at:)")
+    public static func expand(itemAt itemIndex: Int) -> Self {
+        expandItem(at: itemIndex)
     }
 
     private static func setCollapsed(_ collapsed: Bool, itemAt itemIndex: Int) -> Self {
