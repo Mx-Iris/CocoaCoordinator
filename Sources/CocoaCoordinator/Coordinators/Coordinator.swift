@@ -2,14 +2,12 @@ import AppKit
 
 @MainActor
 open class Coordinator<Route: Routable, Transition: TransitionProtocol>: CoordinatorNode, Coordinating, PresentationObserving, NSUserInterfaceValidations {
-    package var didCompleteTransition: (Route) -> Void = { _ in }
-
     public init(initialRoute: Route?) {
         super.init()
         if let initialRoute {
             let initialTransition = prepareTransition(for: initialRoute)
             performTransition(initialTransition) { [weak self] in
-                self?.completeTransition(for: initialRoute)
+                self?.finishTransition(for: initialRoute)
             }
         }
     }
@@ -39,7 +37,7 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: Coordin
         performTransition(transition, with: options) { [weak self] in
             guard let self else { return }
             completion?(transition)
-            completeTransition(for: route)
+            finishTransition(for: route)
         }
     }
 
@@ -54,9 +52,12 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: Coordin
         }
     }
 
-    open func completeTransition(for route: Route) {
-        didCompleteTransition(route)
-    }
+    ///
+    /// Called after a route's transition has finished. Does nothing by default;
+    /// override to react to it. Calling `super` is not required: observers of
+    /// `completedRoutes()` are told either way.
+    ///
+    open func completeTransition(for route: Route) {}
 
     ///
     /// Called whenever the coordinator is shown to the user by a transition, with the
@@ -81,5 +82,47 @@ open class Coordinator<Route: Routable, Transition: TransitionProtocol>: Coordin
     open func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         guard let itemAction = item.action else { return false }
         return responds(to: itemAction)
+    }
+}
+
+extension Coordinator {
+    ///
+    /// Returns an asynchronous sequence of the routes this coordinator finishes from
+    /// now on, in the order their transitions complete.
+    ///
+    /// A route is reported after `completeTransition(for:)` runs, whether or not an
+    /// override of it calls `super`. Each call returns an independent sequence; the
+    /// coordinator stops feeding it once the consuming task ends or is cancelled.
+    /// The initial route passed to `init(initialRoute:)` usually finishes before any
+    /// caller can subscribe, so it does not appear here.
+    ///
+    public func completedRoutes() -> AsyncStream<Route> {
+        let (routeStream, routeContinuation) = AsyncStream.makeStream(of: Route.self)
+        let observerIdentifier = addCompletedRouteObserver { route in
+            routeContinuation.yield(route)
+        }
+        routeContinuation.onTermination = { [weak self] _ in
+            Task { @MainActor in
+                self?.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
+            }
+        }
+        return routeStream
+    }
+
+    ///
+    /// Registers `observer` to be called with every route this coordinator finishes,
+    /// after `completeTransition(for:)` runs. Returns the identifier that
+    /// `removeCompletedRouteObserver(withIdentifier:)` takes.
+    ///
+    package func addCompletedRouteObserver(_ observer: @escaping @MainActor (Route) -> Void) -> Int {
+        addCompletedRouteObserver(erasingRouteType: { route in
+            // Only this coordinator reports to its own observers, and it only ever
+            // reports its own route type.
+            guard let typedRoute = route as? Route else {
+                assertionFailure("\(String(describing: type(of: route))) reported to an observer of \(String(describing: Route.self)).")
+                return
+            }
+            observer(typedRoute)
+        })
     }
 }

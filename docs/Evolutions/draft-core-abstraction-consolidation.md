@@ -687,13 +687,13 @@ trigger(.initial)
    - 行为：`testChildThatOverridesRemovabilityIsKeptAfterTheParentsTransition`
    - 行为：`testClosingTheRootWindowKeepsASceneThatOverridesRemovability`
    - 行为：`testPruningDoesNotForceLoadView`（原 `testCanBeRemovedAsChildDoesNotForceLoadView` 改名）；状态恢复期间暂缓摘除由现有的 `testRestoredSceneSurvivesPruningBeforeRestorationFinishes` 等测试覆盖
-3. **完成通知与钩子分离** —— 改动地图里观察者表、`finishTransition(for:)`、`completedRoutes()`、`Transition.route(_:on:)`、`Router+Rx.swift`
-   - 行为：`completeTransitionOverrideWithoutSuperStillReportsCompletedRoute`
-   - 行为：`completedRoutesYieldsRoutesInCompletionOrder`
-   - 行为：`completedRoutesStopsReceivingAfterConsumerTaskIsCancelled`
-   - 行为：`routeTransitionReportsCompletionOnRoutedCoordinator`
-   - 行为：`initialRouteReachesCompleteTransitionHook`
-   - RxCocoaCoordinator 没有测试目标，以构建通过为准。
+3. **完成通知与钩子分离**（已完成）—— 改动地图里观察者表、`finishTransition(for:)`、`completedRoutes()`、`Transition.route(_:on:)`、`Router+Rx.swift`
+   - 行为：`testCompleteTransitionOverrideWithoutSuperStillReportsTheRouteToObservers`（钩子先于观察者）
+   - 行为：`testCompletedRoutesYieldsEachFinishedRouteInOrder`
+   - 行为：`testRemovedCompletedRouteObserverIsNoLongerCalled`
+   - 行为：`testRouteTransitionReportsCompletionOnTheRoutedCoordinator`
+   - 行为：`testInitialRouteReachesTheCompleteTransitionHook`；原 `testInitialRouteCompletesAfterTransitionCompletion` 改用观察者注册
+   - RxCocoaCoordinator 没有测试目标，以整个包构建通过为准。
 4. **`Transition.Context`** —— 改动地图里 `Transition.swift` 与全部 `Transition+*.swift`
    - 行为：`contextViewControllerFallsBackToContentViewControllerWhenRead`
    - 行为：`multipleChainStepSeesContentViewControllerInstalledByEarlierStep`
@@ -734,3 +734,4 @@ trigger(.initial)
 | 2026-12-03 | 确认外部模块无法直接继承 `CoordinatorNode` | 临时测试文件里写 `final class ProbeDirectNodeSubclass: CoordinatorNode { override init() { super.init() } }`，编译报「initializer does not override a designated initializer from its superclass」与「missing argument for parameter 'coder' in call」：外部只看得到标为 unavailable 的 `init?(coder:)`。文件已删 |
 | 2026-12-03 | 记录基线上已有的失败 | `testGlobalPopoverShowsAndCloses` 在 `main` 上两种配置都稳定失败（关闭后 popover 内容视图 2 秒内仍挂在窗口上），与本提案无关，不在这条分支上修 |
 | 2026-12-03 | 「窗口从未加载」的测试改用基于 nib 名的窗口控制器 | 实测不带 nib 创建的 `NSWindowController(window: nil)` 一开始就报告 `isWindowLoaded == true`，没法证明判断过程不加载窗口；改用 `NSWindowController(windowNibName:)`（nib 不存在，也从未读取 `window`） |
+| 2026-12-03 | 观察者的增删拆成两层，`completedRoutes()` 用 `AsyncStream.makeStream` | `CoordinatorNode` 存类型擦除的观察者（`addCompletedRouteObserver(erasingRouteType:)`、`package` 的 `removeCompletedRouteObserver(withIdentifier:)`），`Coordinator` 提供按 `Route` 类型的 `package` 注册方法，两者用不同标签避免重载歧义。第 3 步计划里的「消费任务取消后不再接收」从外部观察不到（只体现在观察者表里），改为测试「移除观察者后不再被调用」 |

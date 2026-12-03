@@ -75,11 +75,9 @@ extension Coordinator {
             return relay
         }
         let relay = PublishRelay<Route>()
-        let prevCompleteTransition = didCompleteTransition
-        didCompleteTransition = {
-            prevCompleteTransition($0)
-            relay.accept($0)
-        }
+        // Fed by the coordinator's completed-route observers, which no override of
+        // `completeTransition(for:)` can bypass.
+        _ = addCompletedRouteObserver { relay.accept($0) }
         objc_setAssociatedObject(self, #function, relay, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return relay
     }

@@ -216,11 +216,71 @@ final class CoordinatorTests: XCTestCase {
         let coordinator = TestViewCoordinator(initialRoute: .initial) { _ in driver.makeTransition() }
 
         var completedRoutes: [TestRoute] = []
-        coordinator.didCompleteTransition = { completedRoutes.append($0) }
+        _ = coordinator.addCompletedRouteObserver { completedRoutes.append($0) }
         XCTAssertTrue(completedRoutes.isEmpty)
 
         driver.finish()
         XCTAssertEqual(completedRoutes, [.initial])
+    }
+
+    func testInitialRouteReachesTheCompleteTransitionHook() {
+        let coordinator = HookRecordingViewCoordinator(initialRoute: .initial)
+
+        XCTAssertEqual(coordinator.hookRoutes, [.initial])
+    }
+
+    // MARK: Completed routes
+
+    /// Overrides of `completeTransition(for:)` rarely call `super`; observers must be
+    /// told regardless, and after the hook has run.
+    func testCompleteTransitionOverrideWithoutSuperStillReportsTheRouteToObservers() {
+        let coordinator = HookRecordingViewCoordinator()
+        var events: [String] = []
+        coordinator.onHook = { events.append("hook \($0)") }
+        _ = coordinator.addCompletedRouteObserver { events.append("observer \($0)") }
+
+        coordinator.trigger(.next)
+
+        XCTAssertEqual(events, ["hook next", "observer next"])
+    }
+
+    func testCompletedRoutesYieldsEachFinishedRouteInOrder() async {
+        let coordinator = TestViewCoordinator()
+        let completedRoutes = coordinator.completedRoutes()
+
+        coordinator.trigger(.next)
+        coordinator.trigger(.initial)
+
+        var receivedRoutes: [TestRoute] = []
+        for await route in completedRoutes {
+            receivedRoutes.append(route)
+            if receivedRoutes.count == 2 { break }
+        }
+        XCTAssertEqual(receivedRoutes, [.next, .initial])
+    }
+
+    func testRemovedCompletedRouteObserverIsNoLongerCalled() {
+        let coordinator = TestViewCoordinator()
+        var completedRoutes: [TestRoute] = []
+        let observerIdentifier = coordinator.addCompletedRouteObserver { completedRoutes.append($0) }
+
+        coordinator.trigger(.next)
+        coordinator.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
+        coordinator.trigger(.initial)
+
+        XCTAssertEqual(completedRoutes, [.next])
+    }
+
+    func testRouteTransitionReportsCompletionOnTheRoutedCoordinator() {
+        let appCoordinator = TestAppCoordinator(initialRoute: nil)
+        let routedCoordinator = HookRecordingViewCoordinator()
+        var observedRoutes: [TestRoute] = []
+        _ = routedCoordinator.addCompletedRouteObserver { observedRoutes.append($0) }
+
+        appCoordinator.performTransition(.route(.next, on: routedCoordinator))
+
+        XCTAssertEqual(routedCoordinator.hookRoutes, [.next])
+        XCTAssertEqual(observedRoutes, [.next])
     }
 
     // MARK: AppKit semantics

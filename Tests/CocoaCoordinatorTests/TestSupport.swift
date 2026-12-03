@@ -76,6 +76,30 @@ final class TestSceneCoordinator: SceneCoordinator<TestRoute, BasicSceneTransiti
     }
 }
 
+/// A view coordinator whose `completeTransition(for:)` override records the route
+/// and, like most app overrides, never calls `super`.
+@MainActor
+final class HookRecordingViewCoordinator: ViewCoordinator<TestRoute, BasicViewTransition> {
+    private(set) var hookRoutes: [TestRoute] = []
+
+    /// Called from the hook, so a test can record when the hook ran relative to
+    /// other observers.
+    var onHook: (TestRoute) -> Void = { _ in }
+
+    init(initialRoute: TestRoute? = nil) {
+        super.init(rootViewController: TestViewController(), initialRoute: initialRoute)
+    }
+
+    override func prepareTransition(for route: TestRoute) -> BasicViewTransition {
+        .none()
+    }
+
+    override func completeTransition(for route: TestRoute) {
+        hookRoutes.append(route)
+        onHook(route)
+    }
+}
+
 /// A view coordinator that asks to stay in the tree even when its content is off
 /// screen — the shape of a coordinator whose view is hidden for reuse.
 @MainActor

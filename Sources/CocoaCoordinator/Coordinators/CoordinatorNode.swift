@@ -20,6 +20,13 @@ open class CoordinatorNode: NSResponder {
     /// The coordinators this one manages, in the order they were added.
     public private(set) var children: [any Coordinating] = []
 
+    /// Observers told about every route this coordinator finishes, in registration
+    /// order. Kept here rather than on `Coordinator`, so that reporting does not depend
+    /// on anything a subclass overrides.
+    private var completedRouteObservers: [(identifier: Int, observer: @MainActor (any Routable) -> Void)] = []
+
+    private var nextCompletedRouteObserverIdentifier = 0
+
     /// A debugging label. Children are compared by identity, never by this label.
     public var identifier: String {
         String(describing: type(of: self))
@@ -136,6 +143,30 @@ open class CoordinatorNode: NSResponder {
     private func detach(_ coordinator: any Coordinating) {
         coordinator.removeAllChildren()
         coordinator.parent = nil
+    }
+
+    // MARK: Completed routes
+
+    /// Registers `observer` to be called with every route this coordinator finishes.
+    /// Returns the identifier that removes it again.
+    func addCompletedRouteObserver(erasingRouteType observer: @escaping @MainActor (any Routable) -> Void) -> Int {
+        let identifier = nextCompletedRouteObserverIdentifier
+        nextCompletedRouteObserverIdentifier += 1
+        completedRouteObservers.append((identifier: identifier, observer: observer))
+        return identifier
+    }
+
+    /// Stops calling the observer registered under `identifier`.
+    package func removeCompletedRouteObserver(withIdentifier identifier: Int) {
+        completedRouteObservers.removeAll { $0.identifier == identifier }
+    }
+
+    /// Tells every completed-route observer about `route`. Not overridable, so no
+    /// subclass can cut the observers off.
+    func reportCompletedRoute(_ route: any Routable) {
+        for (_, observer) in completedRouteObservers {
+            observer(route)
+        }
     }
 
     // MARK: Deprecated
