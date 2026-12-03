@@ -11,7 +11,7 @@ A lightweight Coordinator-pattern library for macOS (AppKit), originally derived
   - **`ViewPresentable`** (`viewController: NSViewController`) — adopted by `NSViewController` and `ViewCoordinator`
   - **`WindowPresentable`** (`windowController: NSWindowController`) — adopted by `NSWindowController` and `SceneCoordinator`
 - **`PresentationObserving`** — opt-in presentation callback `presented(from:)`; adopted by every coordinator and `RedirectionRouter`
-- **`Transition`** — a value wrapping one navigation step. Factories cover presentation (`present`, `beginSheet`/`endSheet`), window management (`show`, `close`, `center`, `cascade`, `addTabbedWindow`), alerts and file panels (`beginSheet`/`runModal` overloaded for `NSAlert` and `NSSavePanel`/`NSOpenPanel`), split/tab view composition (`set`, `toggleSidebar`, `collapse`/`expand`, `insert`/`remove`), container embedding (`embed`, `transition(to:in:)`, `removeEmbedded`), and combinators (`multiple`, `route`, `trigger`).
+- **`Transition`** — a value wrapping one navigation step. Factories cover presentation (`present(_:mode:)` with `.sheet`, `.modalWindow`, `.popover(relativeTo:of:preferredEdge:)` or `.animator(_:)`; `beginSheet`/`endSheet`), window management (`show`, `close`, `center`, `cascade`, `addTabbedWindow`), alerts and file panels (`beginSheet`/`runModal` overloaded for `NSAlert` and `NSSavePanel`/`NSOpenPanel`), split/tab view composition (`set`, `toggleSidebar`, `collapseItem`/`expandItem`, `selectItem`, `insert`/`removeItem`), container embedding (`embed`, `transition(to:in:)` into an `NSView` or an `NSViewController`, `removeEmbedded`), and combinators (`multiple`, `route`, `trigger`).
 - **Coordinators** — `ViewCoordinator` (view flow), `SceneCoordinator` (window flow), `AppCoordinator` (multi-window application root). All inherit `NSResponder`, insert themselves into the responder chain, and implement `NSUserInterfaceValidations` so menu items and toolbar items validate against coordinator actions.
 
 ## Usage
@@ -69,10 +69,25 @@ for await route in homeCoordinator.completedRoutes() {
 - Child coordinators contained in a transition's presentables are added automatically and pruned automatically once their views/windows leave the screen. Routing to a coordinator that conforms to `Presentable` includes that coordinator in the routed transition automatically.
 - Whether a coordinator may be pruned is its own `isRemovableFromParent`. Override it to keep a coordinator whose content is off screen on purpose, such as a window hidden for reuse; the override must not load views or windows.
 - A `SceneCoordinator` detaches itself as soon as its window closes, rather than waiting for the next transition to notice — unless its `isRemovableFromParent` says otherwise. Override `rootWindowWillClose()` to opt out entirely.
-- `completeTransition(for:)` is a hook that does nothing by default; overrides do not need to call `super`. `completedRoutes()` and the Rx `didCompleteTransition()` stream report every finished route either way.
+- `completeTransition(for:)` is a hook that does nothing by default; overrides do not need to call `super`. `completedRoutes()` and the Rx `rx.completedRoutes` stream report every finished route either way.
 - The coordinator tree belongs to the `CoordinatorNode` base class, so `Coordinating` can only be adopted by subclasses of the library's coordinators.
 - `TransitionOptions(animated:duration:timingFunction:)` is honored wherever AppKit hands over control of the animation. Sheet, popover and modal presentation animations cannot be retimed and ignore it.
-- Popovers are tracked per window: opening one replaces that window's popover and leaves other windows' alone.
+- Popovers are tracked per window: opening one replaces that window's popover and leaves other windows' alone. `.closePopoverInContextWindow()` closes the context window's popover only; `.closePopover()` closes all of them.
+
+### Choosing a sheet or a modal
+
+Several transitions show something modally. They differ in what owns the presentation, and each is closed by its own counterpart:
+
+| To show | Use | Close with | Completion fires |
+|---|---|---|---|
+| A view controller as a sheet, tracked as an AppKit presentation | `.present(viewController, mode: .sheet)` | `.dismiss()` | immediately |
+| A view controller in its own sheet window, with a modal response | `.beginSheet(viewPresentable, onEnd:)` | `.endSheet(response:)` | immediately; `onEnd` on dismissal |
+| A window controller as a sheet | `.beginSheet(windowPresentable, onEnd:)` | `.endSheet(response:)` or `.endSheet(windowPresentable)` | immediately; `onEnd` on dismissal |
+| A view controller in a non-blocking modal window | `.present(viewController, mode: .modalWindow)` or `.beginModal(_:)` | `.dismiss()` / `.endModal()` | immediately |
+| Anything that must be answered before the flow continues | `.runModal(_:onEnd:)` | `.stopModal()`, `.stopModal(withCode:)` or `.abortModal()` | after the modal loop ends |
+| A question about one window / about the whole app | `.beginSheet(alert, onEnd:)` / `.runModal(alert, onEnd:)` | the alert's buttons | immediately / after the answer |
+
+`.present(…, mode: .modalWindow)` belongs to the view controller that presents it; `.beginModal(_:)` is an application-wide session that needs no context, so it also works on `AppTransition`.
 
 ### Presentation callbacks
 
@@ -172,8 +187,11 @@ The `RxCocoaCoordinator` target provides RxSwift bindings:
 
 ```swift
 viewModel.route.bind(to: router.rx.trigger())
-coordinator.rx.didCompleteTransition().subscribe(onNext: { route in ... })
+cancelButton.rx.tap.bind(to: router.rx.trigger(.cancel))
+coordinator.rx.completedRoutes.subscribe(onNext: { route in ... })
 ```
+
+`rx.trigger()` returns a `Binder`: like RxCocoa's other UI bindings it triggers synchronously when the event arrives on the main thread, and hops to the main queue otherwise. A concrete coordinator's `rx` offers the same `trigger` binders as a router's.
 
 ## Requirements
 

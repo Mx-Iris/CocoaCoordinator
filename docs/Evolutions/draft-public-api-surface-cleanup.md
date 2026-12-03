@@ -469,7 +469,7 @@ return .route(.present, on: mainCoordinator)
    - 行为：`testEverySubscriberToCompletedRoutesSeesEachRouteOnce`
    - 行为：`testDeprecatedDidCompleteTransitionStillEmits`
    - 检查点：「尚未验证」那条推测不成立，按决策日志里的写法实现，返回类型仍是 `Binder`。
-5. **文档** —— 改动地图里 `README.md`、`CLAUDE.md`
+5. **文档**（已完成）—— 改动地图里 `README.md`、`CLAUDE.md`
    - 行为：README 里的示例与选择表对照新 API 编译（人工核对）。
 
 **收尾时必须判断两件事**（判断结果写进决策日志，不允许沉默跳过）：
@@ -495,3 +495,5 @@ return .route(.present, on: mainCoordinator)
 | 2026-12-03 | `Binder` 经泛型辅助函数打开存在类型 | 实测 `Binder(base)` 编译失败：「initializer 'init(_:scheduler:binding:)' requires that 'any Router<Route>' be a class type」，「尚未验证」里的推测不成立。没有退到备选的手写 `ObserverType`，而是把 `base` 传给 `makeBinder<ConcreteRouter: Router, Value>(targeting:binding:) where ConcreteRouter.Route == Route`，由编译器打开存在类型，返回类型仍是 `Binder` |
 | 2026-12-03 | Rx 完成流的关联对象改用固定地址的 key | 原实现用 `#function` 字符串作 key，字符串到指针的隐式转换不保证每次得到同一地址，可能每次访问都新建一个 relay 并重复注册观察者。这段代码本就要重写，改成文件级 `UInt8` 的地址，`testEverySubscriberToCompletedRoutesSeesEachRouteOnce` 覆盖 |
 | 2026-12-03 | Rx 测试文件 `@preconcurrency import RxSwift` | 消除 RxSwift 类型带来的 Sendable 警告，测试目标零新增警告 |
+| 2026-12-03 | 收尾判断：不另写使用指南或实现说明 | sheet 与模态的选择表写进 README 的「Choosing a sheet or a modal」，`Binder` 的时序、存在类型的打开方式与 `Container` 的废弃写进 README 与 `CLAUDE.md`，篇幅不足以单独成文；「上下文窗口」只在注释与文档里使用，项目没有术语表，不登记 |
+| 2026-12-03 | 实现完成，待用户看过后收尾 | 五步全部完成；两种配置下除基线已有的 `testGlobalPopoverShowsAndCloses` 外全部通过（新增的 `RxCocoaCoordinatorTests` 7 个测试全部通过），库与 RxCocoaCoordinator 构建零警告 |
