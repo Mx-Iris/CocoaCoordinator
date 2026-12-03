@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 公开 API 细节清理与 Rx 扩展对齐</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 公开 API 细节清理与 Rx 扩展对齐</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-03</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-public-api-surface-cleanup.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#evolution-policy">API 演进与废弃策略</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>清理一批不涉及架构的公开 API 问题，并让 Rx 扩展符合 RxCocoa 的惯例。具体是：把挂在 AppKit 类型上、本该是库内部细节的公开成员标废弃（<code>NSViewController.present(onRoot:…)</code> / <code>dismiss(toRoot:)</code>、<code>Container</code> 协议给每个 <code>NSView</code> 加的 <code>view</code> 属性）；用顶层的 <code>ViewPresentationMode</code>（struct 加静态成员）取代嵌在 <code>NSViewController</code> 里的 <code>PresentationMode</code> 枚举，顺带统一 popover 的参数标签与默认行为；<code>embed</code> / <code>transition(to:in:)</code> 改为接收 <code>NSView</code> 或 <code>NSViewController</code> 的两组重载；新增只关闭当前窗口 popover 的转场；统一 Tab 与 Split 转场的参数标签；废弃与 <code>route(_:on:)</code> 等价的 <code>route(on:to:)</code>；在文档里补一张 sheet 与模态写法的选择表。Rx 侧把 <code>rx.trigger()</code> 改为返回 <code>Binder</code>，让它在主线程上同步触发；给协调器的 <code>rx</code> 补上 <code>trigger</code>，修掉它遮住 <code>Router.rx</code> 的问题；<code>rx.didCompleteTransition()</code> 改名为属性 <code>rx.completedRoutes</code>。被替换的旧写法全部保留一个版本并标废弃。</p>
+  <div class="callout callout-note">
+    <ul>
+      <li>作者：JH；创建日期：2026-12-03；所属愿景：无</li>
+      <li>关联提案：<a href="draft-core-abstraction-consolidation.md">协调器核心抽象收敛</a>——本提案在它之后落地：工厂沿用它的 <code>Transition.Context</code> 闭包写法，Rx 的完成流沿用它的观察入口与 <code>completedRoutes</code> 命名</li>
+      <li>实现分支 / PR：<code>feature/public-api-surface-cleanup</code>（从 <code>feature/core-abstraction-consolidation</code> 切出）</li>
+      <li>配套文档：待定 —— 落地时登记实现说明 / 使用指南的链接</li>
+    </ul>
+  </div>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">点头即可动手</p>
+    <p>本提案属于轻量档，看过简报点头即可开始实现；它排在《协调器核心抽象收敛》之后落地。</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增（+）</li>
+    <li><i class="swatch swatch-changed"></i>标废弃但保留 / 修改（~）</li>
+    <li><i class="swatch swatch-removed"></i>被取代的旧路径</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+
+  <h3>公开 API 的增删</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 1030" role="img" aria-label="Public API additions and deprecations">
+    <rect class="group" x="10" y="10" width="980" height="726" rx="10"/>
+    <text class="group-label" x="22" y="30">CocoaCoordinator</text>
+    <text class="caption" x="40" y="50">new (+)</text>
+    <text class="caption" x="540" y="50">deprecated, kept (~)   dashed arrow: old spelling -&gt; replacement</text>
+
+    <rect class="group" x="25" y="58" width="950" height="102" rx="10"/>
+    <text class="group-label" x="37" y="78">+ struct ViewPresentationMode</text>
+    <rect class="box-added" x="40" y="88" width="430" height="62" rx="6"/>
+    <text x="50" y="106">+ .sheet / .modalWindow</text>
+    <text x="50" y="124">+ .popover(relativeTo:of:preferredEdge:behavior:)</text>
+    <text x="50" y="142">+ .animator(_:)</text>
+    <rect class="box-changed" x="540" y="88" width="420" height="62" rx="6"/>
+    <text x="550" y="106">~ .asSheet / .asModalWindow</text>
+    <text x="550" y="124">~ .asPopover(relativeToRect:ofView:...)</text>
+    <text x="550" y="142">~ .animator(animator:)</text>
+    <path class="arrow arrow-weak" d="M 540 119 L 472 119"/>
+
+    <rect class="group" x="25" y="170" width="950" height="146" rx="10"/>
+    <text class="group-label" x="37" y="190">extension NSViewController</text>
+    <rect class="box-changed" x="540" y="200" width="420" height="30" rx="6"/>
+    <text x="550" y="220">~ typealias PresentationMode = ViewPresentationMode</text>
+    <rect class="box-changed" x="540" y="238" width="420" height="30" rx="6"/>
+    <text x="550" y="258">~ present(onRoot:_:mode:options:completion:)</text>
+    <rect class="box-changed" x="540" y="276" width="420" height="30" rx="6"/>
+    <text x="550" y="296">~ dismiss(toRoot:completion:)</text>
+    <path class="arrow arrow-weak" d="M 540 215 L 320 215 L 320 152"/>
+
+    <rect class="box-changed" x="540" y="326" width="420" height="46" rx="6"/>
+    <text x="550" y="344">~ protocol Container</text>
+    <text class="caption" x="550" y="362">NSView.view, containedViewController</text>
+
+    <rect class="group" x="25" y="382" width="950" height="344" rx="10"/>
+    <text class="group-label" x="37" y="402">extension Transition</text>
+
+    <rect class="box-added" x="40" y="412" width="430" height="44" rx="6"/>
+    <text x="50" y="430">+ embed(_:in: NSView, replacing:)</text>
+    <text x="50" y="448">+ embed(_:in: NSViewController, replacing:)</text>
+    <rect class="box-changed" x="540" y="412" width="420" height="44" rx="6"/>
+    <text x="550" y="438">~ embed(_:in: any Container, ...)</text>
+    <path class="arrow arrow-weak" d="M 540 434 L 472 434"/>
+
+    <rect class="box-added" x="40" y="466" width="430" height="44" rx="6"/>
+    <text x="50" y="484">+ transition(to:in: NSView, options:)</text>
+    <text x="50" y="502">+ transition(to:in: NSViewController, options:)</text>
+    <rect class="box-changed" x="540" y="466" width="420" height="44" rx="6"/>
+    <text x="550" y="492">~ transition(to:in: any Container, ...)</text>
+    <path class="arrow arrow-weak" d="M 540 488 L 472 488"/>
+
+    <rect class="box-added" x="40" y="520" width="430" height="44" rx="6"/>
+    <text x="50" y="538">+ closePopoverInContextWindow()</text>
+    <text class="caption" x="50" y="555">where WindowController: NSWindowController</text>
+
+    <rect class="box-added" x="40" y="574" width="430" height="44" rx="6"/>
+    <text x="50" y="592">+ selectItem(at:) / removeItem(at:)</text>
+    <text class="caption" x="50" y="609">(tab)</text>
+    <rect class="box-changed" x="540" y="574" width="420" height="44" rx="6"/>
+    <text x="550" y="600">~ select(index:) / remove(at:)</text>
+    <path class="arrow arrow-weak" d="M 540 596 L 472 596"/>
+
+    <rect class="box-added" x="40" y="628" width="430" height="44" rx="6"/>
+    <text x="50" y="646">+ collapseItem(at:) / expandItem(at:)</text>
+    <text class="caption" x="50" y="663">(split)</text>
+    <rect class="box-changed" x="540" y="628" width="420" height="44" rx="6"/>
+    <text x="550" y="654">~ collapse(itemAt:) / expand(itemAt:)</text>
+    <path class="arrow arrow-weak" d="M 540 650 L 472 650"/>
+
+    <rect class="box-kept" x="40" y="682" width="430" height="34" rx="6"/>
+    <text x="50" y="704">route(_:on:)</text>
+    <rect class="box-changed" x="540" y="682" width="420" height="34" rx="6"/>
+    <text x="550" y="704">~ route(on:to:)</text>
+    <path class="arrow arrow-weak" d="M 540 699 L 472 699"/>
+
+    <rect class="group" x="10" y="752" width="980" height="264" rx="10"/>
+    <text class="group-label" x="22" y="772">RxCocoaCoordinator</text>
+
+    <rect class="group" x="25" y="782" width="950" height="86" rx="10"/>
+    <text class="group-label" x="37" y="802">ReactiveRouter</text>
+    <rect class="box-changed" x="40" y="812" width="920" height="46" rx="6"/>
+    <text x="50" y="830">~ trigger() -&gt; AnyObserver&lt;Route&gt;</text>
+    <text class="caption" x="370" y="830">becomes</text>
+    <text x="440" y="830">trigger() -&gt; Binder&lt;Route&gt;</text>
+    <text x="50" y="848">~ trigger(_:) -&gt; AnyObserver&lt;Void&gt;</text>
+    <text class="caption" x="370" y="848">becomes</text>
+    <text x="440" y="848">trigger(_:) -&gt; Binder&lt;Void&gt;</text>
+
+    <rect class="group" x="25" y="878" width="950" height="128" rx="10"/>
+    <text class="group-label" x="37" y="898">ReactiveCoordinator</text>
+    <rect class="box-added" x="40" y="908" width="430" height="44" rx="6"/>
+    <text x="50" y="926">+ trigger() / trigger(_:)</text>
+    <text class="caption" x="50" y="943">forwards to ReactiveRouter</text>
+    <path class="arrow" d="M 400 908 L 400 860"/>
+    <rect class="box-added" x="40" y="962" width="430" height="34" rx="6"/>
+    <text x="50" y="984">+ completedRoutes: Observable&lt;Route&gt;</text>
+    <rect class="box-changed" x="540" y="962" width="420" height="34" rx="6"/>
+    <text x="550" y="984">~ didCompleteTransition()</text>
+    <path class="arrow arrow-weak" d="M 540 979 L 472 979"/>
+  </svg>
+  </div>
+  <p class="figure-caption">左列是新增的写法，右列是标废弃但保留一个版本的旧写法，虚线箭头从旧写法指向替代它的新写法；<code>ReactiveRouter</code> 的两个 <code>trigger</code> 原地改了返回类型；<code>ReactiveCoordinator</code> 新增的 <code>trigger</code> 转给 <code>ReactiveRouter</code>。</p>
+
+  <h3>Rx 触发的时序变化</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 340" role="img" aria-label="Rx trigger timing before and after">
+    <rect class="group" x="10" y="10" width="980" height="110" rx="10"/>
+    <text class="group-label" x="22" y="30">before</text>
+    <rect class="box-kept" x="25" y="44" width="290" height="34" rx="6"/>
+    <text x="35" y="66">signal.emit(to: router.rx.trigger())</text>
+    <path class="arrow" d="M 315 61 L 350 61"/>
+    <rect class="box-changed" x="352" y="44" width="230" height="34" rx="6"/>
+    <text x="362" y="66">AnyObserver.on(.next(route))</text>
+    <path class="arrow" d="M 582 61 L 615 61"/>
+    <rect class="box-removed" x="617" y="44" width="360" height="34" rx="6"/>
+    <text class="strike" x="627" y="66">Task { @MainActor in router.trigger(route) }</text>
+    <text class="caption" x="627" y="98">one main-actor turn later</text>
+
+    <rect class="group" x="10" y="140" width="980" height="190" rx="10"/>
+    <text class="group-label" x="22" y="160">after</text>
+    <rect class="box-kept" x="25" y="174" width="290" height="34" rx="6"/>
+    <text x="35" y="196">signal.emit(to: router.rx.trigger())</text>
+    <path class="arrow" d="M 315 191 L 350 191"/>
+    <rect class="box-added" x="352" y="174" width="230" height="34" rx="6"/>
+    <text x="362" y="196">Binder.on(.next(route))</text>
+    <path class="arrow" d="M 582 191 L 615 191"/>
+    <rect class="box-added" x="617" y="174" width="230" height="34" rx="6"/>
+    <text x="627" y="196">MainScheduler.schedule</text>
+    <path class="arrow" d="M 700 208 L 562 248"/>
+    <path class="arrow" d="M 770 208 L 845 248"/>
+    <rect class="box-kept" x="420" y="250" width="250" height="34" rx="6"/>
+    <text x="430" y="272">router.trigger(route)</text>
+    <text class="caption" x="430" y="302">on main thread, nothing queued</text>
+    <text class="caption" x="430" y="316">synchronous</text>
+    <rect class="box-kept" x="720" y="250" width="255" height="34" rx="6"/>
+    <text x="730" y="272">DispatchQueue.main.async</text>
+    <text class="caption" x="730" y="302">otherwise</text>
+  </svg>
+  </div>
+  <p class="figure-caption">改用 <code>Binder</code> 前，每次触发都经 <code>Task</code> 晚一轮主线程；改用后由 <code>MainScheduler</code> 调度：已在主线程且没有排队任务时同步触发路由，否则派发到主队列。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/CocoaCoordinator/Transitions/ViewPresentationMode.swift</code> · <code>ViewPresentationMode</code></td><td><span class="tag tag-added">新增</span></td><td>struct 与四个静态成员；旧拼写作为废弃的静态成员</td><td>取代嵌套枚举，便于演进</td><td class="numeric">1</td></tr>
+      <tr><td><code>Utils/NSViewController+Transition.swift</code> · <code>NSViewController.PresentationMode</code></td><td><span class="tag tag-changed">修改</span></td><td>枚举改为指向 <code>ViewPresentationMode</code> 的废弃 <code>typealias</code></td><td>旧写法照常编译</td><td class="numeric">1</td></tr>
+      <tr><td><code>Utils/NSViewController+Transition.swift</code> · <code>present(onRoot:...)</code>、<code>dismiss(toRoot:)</code></td><td><span class="tag tag-changed">修改</span></td><td>标废弃，转给新的 internal 方法 <code>presentForTransition(_:mode:onRoot:completion:)</code>、<code>dismissForTransition(toRoot:completion:)</code></td><td>内部细节不该公开</td><td class="numeric">1</td></tr>
+      <tr><td><code>Transitions/Transition+Init.swift</code> · <code>present</code>、<code>presentOnRoot</code>、<code>dismiss</code>、<code>dismissToRoot</code></td><td><span class="tag tag-changed">修改</span></td><td>参数类型改为 <code>ViewPresentationMode</code>，内部改调 internal 方法</td><td>第 1、2 块</td><td class="numeric">1</td></tr>
+      <tr><td><code>Protocols/ViewPresentable.swift</code> · <code>setRoot(for:)</code></td><td><span class="tag tag-changed">修改</span></td><td>改调 internal 的 <code>dismissForTransition(toRoot:completion:)</code></td><td>避免库内废弃警告</td><td class="numeric">1</td></tr>
+      <tr><td><code>Protocols/Container.swift</code> · <code>Container</code> 及两处遵循</td><td><span class="tag tag-changed">修改</span></td><td>协议与遵循所在的扩展标废弃；视图向上找所属视图控制器的辅助方法改为 internal 的 <code>NSView.owningViewController</code></td><td>第 1、3 块</td><td class="numeric">2</td></tr>
+      <tr><td><code>Transitions/Transition+Embed.swift</code> · <code>embed</code>、<code>transition(to:in:options:)</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>NSView</code> 与 <code>NSViewController</code> 两组重载，共用一个私有实现；旧的 <code>any Container</code> 重载标废弃并加 <code>@_disfavoredOverload</code></td><td>第 3 块</td><td class="numeric">2</td></tr>
+      <tr><td><code>Transitions/Transition+Window.swift</code> · <code>closePopoverInContextWindow()</code></td><td><span class="tag tag-added">新增</span></td><td>用上下文窗口调 <code>PopoverRegistry.shared.close(in:)</code></td><td>第 4 块</td><td class="numeric">3</td></tr>
+      <tr><td><code>Transitions/Transition+TabView.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>selectItem(at:)</code>、<code>removeItem(at:)</code>；<code>select(index:)</code>、<code>remove(at:)</code> 标废弃</td><td>第 5 块</td><td class="numeric">3</td></tr>
+      <tr><td><code>Transitions/Transition+SplitView.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>collapseItem(at:)</code>、<code>expandItem(at:)</code>；<code>collapse(itemAt:)</code>、<code>expand(itemAt:)</code> 标废弃</td><td>第 5 块</td><td class="numeric">3</td></tr>
+      <tr><td><code>Transitions/Transition+Init.swift</code> · <code>route(on:to:)</code>、<code>multiple</code></td><td><span class="tag tag-changed">修改</span></td><td><code>route(on:to:)</code> 标废弃；泛型参数 <code>C</code> 改名 <code>Transitions</code></td><td>第 5 块</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/RxCocoaCoordinator/Router+Rx.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>trigger()</code> / <code>trigger(_:)</code> 返回 <code>Binder</code>；<code>ReactiveCoordinator</code> 补 <code>trigger</code> 与 <code>completedRoutes</code>；<code>didCompleteTransition()</code> 标废弃</td><td>第 7 块</td><td class="numeric">4</td></tr>
+      <tr><td><code>Package.swift</code> · <code>RxCocoaCoordinatorTests</code></td><td><span class="tag tag-added">新增</span></td><td>测试目标，依赖 <code>RxCocoaCoordinator</code></td><td>Rx 的时序变化需要测试兜底</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/RxCocoaCoordinatorTests/RouterRxTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>见第 4 步的行为</td><td>同上</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/CocoaCoordinatorTests/CoordinatorTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>补第 1–3 步的行为测试；旧拼写的测试改用新名字，另留一条覆盖废弃转发</td><td>见落地步骤</td><td class="numeric">1–3</td></tr>
+      <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>示例改用新拼写；新增 sheet 与模态的选择表；Reactive 一节说明 <code>Binder</code> 的同步时序与 <code>completedRoutes</code></td><td>对外文档</td><td class="numeric">5</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>工厂地图更新（<code>ViewPresentationMode</code>、两组 <code>embed</code> 重载、新标签、<code>closePopoverInContextWindow()</code>）；<code>PopoverRegistry.close(in:)</code> 的说法改为指向新转场；Rx 一节更新</td><td>文档与代码同批</td><td class="numeric">5</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>2026-12-03 的架构评审列出了这些问题，每条都附证据：</p>
+  <ol>
+    <li><strong>库的内部细节以公开成员的形式挂在 AppKit 类型上。</strong>
+      <ul>
+        <li><code>NSViewController.present(onRoot:_:mode:options:completion:)</code> 与 <code>dismiss(toRoot:completion:)</code>（<code>Sources/CocoaCoordinator/Utils/NSViewController+Transition.swift:42</code>、<code>:57</code>）是公开的，会出现在使用方每个视图控制器的补全里；<code>options</code> 参数被明确忽略；第一个参数是 <code>Bool</code> 开关，第二个参数没有标签。下游用量为 0，它们只是转场工厂的实现细节。</li>
+        <li><code>Container</code> 协议（<code>Protocols/Container.swift</code>）让每个 <code>NSView</code> 多出一个返回自身的 <code>view</code> 属性和一个 <code>containedViewController</code> 属性（<code>Container.swift:36</code>、<code>:40</code>）。它存在的唯一理由是让 <code>embed</code> / <code>transition(to:in:)</code> 同时接受视图和视图控制器，而两个重载就能做到。</li>
+      </ul>
+    </li>
+    <li><strong><code>NSViewController.PresentationMode</code> 的形状不利于演进。</strong> 它是嵌在 AppKit 类命名空间里的封闭枚举（<code>NSViewController+Transition.swift:16</code>）：AppKit 将来若有同名嵌套类型就会冲突；枚举一旦加 case，使用方的 <code>switch</code> 就不再穷举。它的 <code>.asPopover(relativeToRect:ofView:preferredEdge:behavior:)</code> 与全局的 <code>.popover(_:relativeTo:of:preferredEdge:behavior:)</code> 标签不同，前者 <code>behavior</code> 必填、后者默认 <code>.transient</code>；<code>.animator(animator:)</code> 的标签与 case 名重复。</li>
+    <li><strong>只能一次关掉所有窗口的 popover。</strong> <code>.closePopover()</code> 不依赖上下文，于是关掉所有窗口的 popover（<code>Transitions/Transition+Global.swift:54</code>）；<code>CLAUDE.md</code> 说「<code>PopoverRegistry.close(in:)</code> 可以只关一个窗口的」，但 <code>PopoverRegistry</code> 是 internal 类型（<code>Utils/PopoverRegistry.swift:14</code>），使用方调不到。</li>
+    <li><strong>同一件事有两种写法，标签风格不统一。</strong>
+      <ul>
+        <li><code>route(_:on:)</code> 与 <code>route(on:to:)</code> 完全等价（<code>Transitions/Transition+Init.swift:99</code>、<code>:115</code>）。</li>
+        <li>Tab 转场用 <code>select(index:)</code>、<code>remove(at:)</code>，Split 转场用 <code>removeItem(at:)</code>、<code>collapse(itemAt:)</code>、<code>expand(itemAt:)</code>（<code>Transition+TabView.swift</code>、<code>Transition+SplitView.swift</code>）。AppKit 两边都叫 item（<code>NSTabViewItem</code>、<code>NSSplitViewItem</code>）。</li>
+        <li><code>multiple&lt;C: Collection&gt;</code> 用了单字母泛型参数（<code>Transition+Init.swift:84</code>），违反项目的命名规则。</li>
+      </ul>
+    </li>
+    <li><strong>sheet 与模态有多条路，没有选择依据。</strong> 把视图控制器显示成 sheet 有 <code>present(_:mode: .asSheet)</code>（AppKit 的视图控制器呈现，用 <code>.dismiss()</code> 关）和 <code>beginSheet(_: any ViewPresentable)</code>（包一个新窗口，用 <code>.endSheet</code> 关）两条路；模态窗口有 <code>.asModalWindow</code>、<code>beginModal</code>、<code>runModal</code> 三条。用错关闭方式不会报错，只是关不掉。</li>
+    <li><strong>Rx 扩展不合 RxCocoa 的惯例，且有一处用不了。</strong>
+      <ul>
+        <li><code>rx.trigger()</code> 返回 <code>AnyObserver</code>，内部经 <code>Task { @MainActor in }</code> 中转（<code>Sources/RxCocoaCoordinator/Router+Rx.swift:28</code>），所以每次触发都晚一轮主线程。RxCocoa 绑定 UI 的惯例是 <code>Binder</code>：已在主线程时同步执行。</li>
+        <li><code>Coordinator</code> 上的 <code>rx</code>（返回 <code>ReactiveCoordinator</code>）与 <code>Router</code> 上的 <code>rx</code>（返回 <code>ReactiveRouter</code>）并存。对具体的协调器类型取 <code>rx</code>，类上的成员比协议扩展更具体，会选中 <code>ReactiveCoordinator</code>，而它没有 <code>trigger</code>。下游目前都是在 <code>any Router</code> 上调用，所以还没撞上。</li>
+        <li><code>rx.didCompleteTransition()</code> 是方法，RxCocoa 的事件惯例是属性（如 <code>rx.didScroll</code>）。</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong>AppKit 类型上的内部细节</strong>：<code>NSViewController.present(onRoot:_:mode:options:completion:)</code> 与 <code>dismiss(toRoot:completion:)</code> 标废弃，库内改用两个 internal 的同功能方法。<code>Container</code> 协议及其在 <code>NSView</code>、<code>NSViewController</code> 上的遵循标废弃。</li>
+    <li><strong><code>ViewPresentationMode</code></strong>：新增顶层 <code>struct ViewPresentationMode</code>，静态成员 <code>.sheet</code>、<code>.modalWindow</code>、<code>.popover(relativeTo:of:preferredEdge:behavior:)</code>（<code>behavior</code> 默认 <code>.transient</code>）、<code>.animator(_:)</code>。旧拼写 <code>.asSheet</code>、<code>.asModalWindow</code>、<code>.asPopover(relativeToRect:ofView:preferredEdge:behavior:)</code>、<code>.animator(animator:)</code> 作为废弃的静态成员保留在新类型上；<code>NSViewController.PresentationMode</code> 成为指向新类型的废弃 <code>typealias</code>。现有 13 处 <code>mode: .asSheet</code> / <code>.asPopover(...)</code> 照常编译，收到带 fix-it 的警告。</li>
+    <li><strong><code>embed</code> / <code>transition(to:in:)</code> 的两组重载</strong>：<code>in containerView: NSView</code> 与 <code>in containerViewController: NSViewController</code>，语义与现在一致（视图容器取其所属的视图控制器作父，取不到时退回转场上下文的视图控制器）。旧的 <code>in container: any Container</code> 重载标废弃并加 <code>@_disfavoredOverload</code>。</li>
+    <li><strong><code>closePopoverInContextWindow()</code></strong>：放在 <code>Transition where WindowController: NSWindowController</code> 上，只关上下文窗口里由 <code>.popover(...)</code> 打开的那个 popover；<code>.closePopover()</code> 行为不变。</li>
+    <li><strong>标签与命名统一</strong>：Tab 的 <code>select(index:)</code> → <code>selectItem(at:)</code>、<code>remove(at:)</code> → <code>removeItem(at:)</code>；Split 的 <code>collapse(itemAt:)</code> → <code>collapseItem(at:)</code>、<code>expand(itemAt:)</code> → <code>expandItem(at:)</code>；<code>route(on:to:)</code> 废弃并指向 <code>route(_:on:)</code>。旧名全部 <code>@available(*, deprecated, renamed:)</code>。<code>multiple</code> 的泛型参数 <code>C</code> 改名 <code>Transitions</code>（不影响调用方）。</li>
+    <li><strong>sheet 与模态的选择表</strong>：写进 README，并在 <code>CLAUDE.md</code> 的工厂地图里引用。</li>
+    <li><strong>Rx</strong>：<code>ReactiveRouter.trigger()</code> 返回 <code>Binder&lt;Route&gt;</code>、<code>trigger(_:)</code> 返回 <code>Binder&lt;Void&gt;</code>；<code>ReactiveCoordinator</code> 补上同样的两个方法（转给 <code>ReactiveRouter</code>）；新增 <code>ReactiveCoordinator.completedRoutes: Observable&lt;Route&gt;</code>，<code>didCompleteTransition()</code> 废弃并指向它。新增 <code>RxCocoaCoordinatorTests</code> 测试目标覆盖这些行为。</li>
+  </ol>
+
+  <h3>非目标</h3>
+  <ul>
+    <li>不删除任何旧 API，删除放在下一个版本。</li>
+    <li>不改 <code>ViewCoordinator.rootViewController</code> 的可写性（见被放弃的假设）。</li>
+    <li>不合并 sheet / 模态的多条路：它们的生命周期确实不同，只补选择依据。</li>
+    <li>不改 <code>.closePopover()</code>、<code>beginModal</code>、<code>runModal</code> 等全局转场的行为。</li>
+    <li>不动核心抽象（<code>CoordinatorNode</code>、<code>Router</code> 要求、<code>Transition.Context</code>），那是关联提案的范围。</li>
+    <li>不修 UXKitCoordinator。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+
+  <details>
+    <summary><code>ViewPresentationMode</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">///
+/// How `present(_:mode:)` and `presentOnRoot(_:mode:)` show a view controller.
+///</span>
+<span class="token-keyword">@MainActor</span>
+<span class="token-keyword">public struct</span> <span class="token-type">ViewPresentationMode</span> {
+    <span class="token-keyword">enum</span> <span class="token-type">Kind</span> {
+        <span class="token-keyword">case</span> sheet
+        <span class="token-keyword">case</span> modalWindow
+        <span class="token-keyword">case</span> popover(positioningRect: <span class="token-type">NSRect</span>, positioningView: <span class="token-type">NSView</span>, preferredEdge: <span class="token-type">NSRectEdge</span>, behavior: <span class="token-type">NSPopover.Behavior</span>)
+        <span class="token-keyword">case</span> animator(<span class="token-keyword">any</span> <span class="token-type">NSViewControllerPresentationAnimator</span>)
+    }
+
+    <span class="token-keyword">let</span> kind: <span class="token-type">Kind</span>
+
+    <span class="token-comment">/// As a sheet on the presenting view controller's window (`presentAsSheet(_:)`).
+    /// Dismiss with `.dismiss()`.</span>
+    <span class="token-keyword">public static var</span> sheet: <span class="token-type">Self</span> { <span class="token-type">Self</span>(kind: .sheet) }
+
+    <span class="token-comment">/// In a separate modal window (`presentAsModalWindow(_:)`). Dismiss with `.dismiss()`.</span>
+    <span class="token-keyword">public static var</span> modalWindow: <span class="token-type">Self</span> { <span class="token-type">Self</span>(kind: .modalWindow) }
+
+    <span class="token-comment">/// In a popover anchored to `positioningView`
+    /// (`present(_:asPopoverRelativeTo:of:preferredEdge:behavior:)`).</span>
+    <span class="token-keyword">public static func</span> popover(
+        relativeTo positioningRect: <span class="token-type">NSRect</span>,
+        of positioningView: <span class="token-type">NSView</span>,
+        preferredEdge: <span class="token-type">NSRectEdge</span>,
+        behavior: <span class="token-type">NSPopover.Behavior</span> = .transient
+    ) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-comment">/// With a custom animator (`present(_:animator:)`).</span>
+    <span class="token-keyword">public static func</span> animator(_ animator: <span class="token-keyword">any</span> <span class="token-type">NSViewControllerPresentationAnimator</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"sheet"</span>)
+    <span class="token-keyword">public static var</span> asSheet: <span class="token-type">Self</span> { .sheet }
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"modalWindow"</span>)
+    <span class="token-keyword">public static var</span> asModalWindow: <span class="token-type">Self</span> { .modalWindow }
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"popover(relativeTo:of:preferredEdge:behavior:)"</span>)
+    <span class="token-keyword">public static func</span> asPopover(relativeToRect positioningRect: <span class="token-type">NSRect</span>, ofView positioningView: <span class="token-type">NSView</span>, preferredEdge: <span class="token-type">NSRectEdge</span>, behavior: <span class="token-type">NSPopover.Behavior</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"animator(_:)"</span>)
+    <span class="token-keyword">public static func</span> animator(animator: <span class="token-keyword">any</span> <span class="token-type">NSViewControllerPresentationAnimator</span>) -&gt; <span class="token-type">Self</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSViewController</span> {
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"ViewPresentationMode"</span>)
+    <span class="token-keyword">public typealias</span> <span class="token-type">PresentationMode</span> = <span class="token-type">ViewPresentationMode</span>
+}</code></pre>
+      <ul>
+        <li>选 struct 而不是顶层枚举：呈现方式会随 AppKit 增加，静态成员可以无破坏地加，枚举加 case 会让使用方的 <code>switch</code> 不再穷举。内部仍用一个 internal 枚举承载分派。</li>
+        <li>名字不用 <code>PresentationMode</code>：SwiftUI 有同名类型；也不叫 <code>…Style</code>，因为参数标签是 <code>mode:</code>，保持一致。</li>
+        <li><code>present</code> / <code>presentOnRoot</code> 的 <code>mode:</code> 参数类型改为 <code>ViewPresentationMode</code>；因为旧名是 <code>typealias</code>，类型其实没变。</li>
+        <li>文档注释里的「Use <code>Transition.transition(to:in:options:)</code> for container-internal swaps」照搬到新类型上，<code>CLAUDE.md</code> 里「不要把 <code>NSViewController.transition(from:to:)</code> 加回 <code>PresentationMode</code>」的规则改指 <code>ViewPresentationMode</code>。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary><code>present(onRoot:)</code> / <code>dismiss(toRoot:)</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">NSViewController</span> {
+    <span class="token-keyword">@available</span>(*, deprecated, message: <span class="token-string">"An implementation detail of the present and presentOnRoot transitions; use those transitions instead."</span>)
+    <span class="token-keyword">public func</span> present(onRoot: <span class="token-type">Bool</span>, _ viewController: <span class="token-type">NSViewController</span>, mode: <span class="token-type">ViewPresentationMode</span>, options transitionOptions: <span class="token-type">CocoaCoordinator.TransitionOptions</span> = .default, completion: <span class="token-type">PresentationHandler</span>?)
+
+    <span class="token-keyword">@available</span>(*, deprecated, message: <span class="token-string">"An implementation detail of the dismiss and dismissToRoot transitions; use those transitions instead."</span>)
+    <span class="token-keyword">public func</span> dismiss(toRoot: <span class="token-type">Bool</span>, completion: <span class="token-type">PresentationHandler</span>?)
+
+    <span class="token-keyword">func</span> presentForTransition(_ viewController: <span class="token-type">NSViewController</span>, mode: <span class="token-type">ViewPresentationMode</span>, onRoot: <span class="token-type">Bool</span>, completion: () -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> dismissForTransition(toRoot: <span class="token-type">Bool</span>, completion: () -&gt; <span class="token-type">Void</span>)
+}</code></pre>
+      <p>废弃的两个方法转给 internal 版本。internal 版本去掉了被忽略的 <code>options</code> 参数。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><code>embed</code> / <code>transition(to:in:)</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">Transition</span> <span class="token-keyword">where</span> <span class="token-type">ViewController</span>: <span class="token-type">NSViewController</span> {
+    <span class="token-keyword">public static func</span> embed(_ presentable: <span class="token-keyword">any</span> <span class="token-type">ViewPresentable</span>, in containerView: <span class="token-type">NSView</span>, replacing: <span class="token-type">Bool</span> = <span class="token-keyword">true</span>) -&gt; <span class="token-type">Self</span>
+    <span class="token-keyword">public static func</span> embed(_ presentable: <span class="token-keyword">any</span> <span class="token-type">ViewPresentable</span>, in containerViewController: <span class="token-type">NSViewController</span>, replacing: <span class="token-type">Bool</span> = <span class="token-keyword">true</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">public static func</span> transition(to presentable: <span class="token-keyword">any</span> <span class="token-type">ViewPresentable</span>, in containerView: <span class="token-type">NSView</span>, options viewTransitionOptions: <span class="token-type">NSViewController.TransitionOptions</span> = []) -&gt; <span class="token-type">Self</span>
+    <span class="token-keyword">public static func</span> transition(to presentable: <span class="token-keyword">any</span> <span class="token-type">ViewPresentable</span>, in containerViewController: <span class="token-type">NSViewController</span>, options viewTransitionOptions: <span class="token-type">NSViewController.TransitionOptions</span> = []) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">@available</span>(*, deprecated, message: <span class="token-string">"Pass the NSView or NSViewController directly."</span>)
+    <span class="token-keyword">@_disfavoredOverload</span>
+    <span class="token-keyword">public static func</span> embed(_ presentable: <span class="token-keyword">any</span> <span class="token-type">ViewPresentable</span>, in container: <span class="token-keyword">any</span> <span class="token-type">Container</span>, replacing: <span class="token-type">Bool</span> = <span class="token-keyword">true</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">@available</span>(*, deprecated, message: <span class="token-string">"Pass the NSView or NSViewController directly."</span>)
+    <span class="token-keyword">@_disfavoredOverload</span>
+    <span class="token-keyword">public static func</span> transition(to presentable: <span class="token-keyword">any</span> <span class="token-type">ViewPresentable</span>, in container: <span class="token-keyword">any</span> <span class="token-type">Container</span>, options viewTransitionOptions: <span class="token-type">NSViewController.TransitionOptions</span> = []) -&gt; <span class="token-type">Self</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSView</span> {
+    <span class="token-comment">/// The view controller that contains this view, found by walking the responder
+    /// chain up to, and not past, the window.</span>
+    <span class="token-keyword">var</span> owningViewController: <span class="token-type">NSViewController</span>?
+}</code></pre>
+      <ul>
+        <li>四个新重载共用两个私有实现，参数是「容器视图」与「作父的视图控制器（可选）」：视图容器的父取 <code>containerView.owningViewController</code>，视图控制器容器的父就是它自己、容器视图是它的 <code>view</code>；父取不到时退回转场上下文的 <code>viewController</code>，与现在一致。</li>
+        <li><code>Container</code> 协议加 <code>@available(*, deprecated, message: "Pass the NSView or NSViewController to embed(_:in:replacing:) or transition(to:in:options:) directly.")</code>；两处遵循写成 <code>@available(*, deprecated) extension NSView: Container { … }</code>，扩展里的 <code>view</code> 与 <code>containedViewController</code> 随之废弃，库自身不产生警告。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary><code>closePopoverInContextWindow()</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">Transition</span> <span class="token-keyword">where</span> <span class="token-type">WindowController</span>: <span class="token-type">NSWindowController</span> {
+    <span class="token-comment">///
+    /// Closes the popover that `.popover(_:relativeTo:of:preferredEdge:behavior:)`
+    /// opened in the context window, leaving other windows' popovers open.
+    ///
+    /// Does nothing if the context window is not loaded or shows no such popover.
+    ///</span>
+    <span class="token-keyword">public static func</span> closePopoverInContextWindow() -&gt; <span class="token-type">Self</span>
+}</code></pre>
+      <p>实现读 <code>context.windowController?.windowIfLoaded</code>，不强制加载窗口。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Tab / Split / <code>route</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">Transition</span> <span class="token-keyword">where</span> <span class="token-type">ViewController</span>: <span class="token-type">NSTabViewController</span> {
+    <span class="token-keyword">public static func</span> selectItem(at tabIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+    <span class="token-keyword">public static func</span> removeItem(at tabIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"selectItem(at:)"</span>)
+    <span class="token-keyword">public static func</span> select(index: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"removeItem(at:)"</span>)
+    <span class="token-keyword">public static func</span> remove(at tabIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">Transition</span> <span class="token-keyword">where</span> <span class="token-type">ViewController</span>: <span class="token-type">NSSplitViewController</span> {
+    <span class="token-keyword">public static func</span> collapseItem(at itemIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+    <span class="token-keyword">public static func</span> expandItem(at itemIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"collapseItem(at:)"</span>)
+    <span class="token-keyword">public static func</span> collapse(itemAt itemIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"expandItem(at:)"</span>)
+    <span class="token-keyword">public static func</span> expand(itemAt itemIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">Self</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">Transition</span> {
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"route(_:on:)"</span>)
+    <span class="token-keyword">public static func</span> route&lt;<span class="token-type">RoutedCoordinator</span>: <span class="token-type">Coordinating</span>&gt;(on coordinator: <span class="token-type">RoutedCoordinator</span>, to route: <span class="token-type">RoutedCoordinator.Route</span>) -&gt; <span class="token-type">Self</span>
+
+    <span class="token-keyword">public static func</span> multiple&lt;<span class="token-type">Transitions</span>: <span class="token-type">Collection</span>&gt;(_ transitions: <span class="token-type">Transitions</span>) -&gt; <span class="token-type">Self</span> <span class="token-keyword">where</span> <span class="token-type">Transitions.Element</span> == <span class="token-type">Transition</span>
+}</code></pre>
+      <p><code>selectItem(at:)</code> 与现在的 <code>select(index:)</code> 行为一致：索引越界时 AppKit 怎么处理就怎么处理，本提案不加检查（Tab 的 <code>removeItem(at:)</code> 与 <code>insert</code> 已有的越界检查照旧）。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>sheet 与模态的选择表（写进 README）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>想要</th><th>用</th><th>关闭</th><th>完成时机</th></tr></thead>
+        <tbody>
+          <tr><td>视图控制器作 sheet，由 AppKit 记录呈现关系</td><td><code>.present(viewController, mode: .sheet)</code></td><td><code>.dismiss()</code></td><td>立即</td></tr>
+          <tr><td>视图控制器包进新窗口作 sheet，要拿到 <code>ModalResponse</code></td><td><code>.beginSheet(viewPresentable, onEnd:)</code></td><td><code>.endSheet(response:)</code></td><td>立即；<code>onEnd</code> 在关闭时</td></tr>
+          <tr><td>窗口控制器作 sheet</td><td><code>.beginSheet(windowPresentable, onEnd:)</code></td><td><code>.endSheet(response:)</code> 或 <code>.endSheet(windowPresentable)</code></td><td>立即；<code>onEnd</code> 在关闭时</td></tr>
+          <tr><td>视图控制器作独立模态窗口，不阻塞</td><td><code>.present(viewController, mode: .modalWindow)</code> 或 <code>.beginModal(_:)</code></td><td><code>.dismiss()</code> / <code>.endModal()</code></td><td>立即</td></tr>
+          <tr><td>阻塞直到用户作答</td><td><code>.runModal(_:onEnd:)</code></td><td><code>.stopModal()</code> / <code>.stopModal(withCode:)</code> / <code>.abortModal()</code></td><td>模态结束后</td></tr>
+          <tr><td>提问属于某个窗口 / 不属于任何窗口</td><td><code>.beginSheet(alert, onEnd:)</code> / <code>.runModal(alert, onEnd:)</code></td><td>用户点按钮</td><td>立即 / 作答后</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p><code>.present(…, mode: .modalWindow)</code> 与 <code>.beginModal(_:)</code> 的差别也写进表注：前者依附于呈现它的视图控制器，后者是不依赖上下文的全局会话，可以在 <code>AppTransition</code> 上用。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Rx</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">ReactiveRouter</span> {
+    <span class="token-comment">/// A binder that triggers every route it receives. On the main thread it
+    /// triggers synchronously; from other threads it hops to the main queue.</span>
+    <span class="token-keyword">public func</span> trigger() -&gt; <span class="token-type">Binder</span>&lt;<span class="token-type">Route</span>&gt; {
+        <span class="token-type">Binder</span>(base) { router, route <span class="token-keyword">in</span>
+            <span class="token-type">MainActor</span>.assumeIsolated {
+                router.trigger(route)
+            }
+        }
+    }
+
+    <span class="token-comment">/// A binder that triggers `route` on every event it receives.</span>
+    <span class="token-keyword">public func</span> trigger(_ route: <span class="token-type">Route</span>) -&gt; <span class="token-type">Binder</span>&lt;<span class="token-type">Void</span>&gt;
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">ReactiveCoordinator</span> {
+    <span class="token-keyword">public func</span> trigger() -&gt; <span class="token-type">Binder</span>&lt;<span class="token-type">Route</span>&gt; { <span class="token-type">ReactiveRouter</span>(base).trigger() }
+    <span class="token-keyword">public func</span> trigger(_ route: <span class="token-type">Route</span>) -&gt; <span class="token-type">Binder</span>&lt;<span class="token-type">Void</span>&gt; { <span class="token-type">ReactiveRouter</span>(base).trigger(route) }
+
+    <span class="token-comment">/// The routes this coordinator finishes, after `completeTransition(for:)` runs,
+    /// whether or not an override of it calls `super`.</span>
+    <span class="token-keyword">public var</span> completedRoutes: <span class="token-type">Observable</span>&lt;<span class="token-type">Route</span>&gt;
+
+    <span class="token-keyword">@available</span>(*, deprecated, renamed: <span class="token-string">"completedRoutes"</span>)
+    <span class="token-keyword">public func</span> didCompleteTransition() -&gt; <span class="token-type">Observable</span>&lt;<span class="token-type">Route</span>&gt; { completedRoutes }
+}</code></pre>
+      <ul>
+        <li><code>MainActor.assumeIsolated</code> 成立的依据是 <code>Binder</code> 的默认调度器保证在主线程执行 binding。</li>
+        <li>返回类型从 <code>AnyObserver</code> 改为 <code>Binder</code>：<code>emit(to:)</code> 与 <code>bind(to:)</code> 都接受任意 <code>ObserverType</code>，下游 25 处调用写法不变。</li>
+        <li><code>completedRoutes</code> 读关联提案建好的 relay（经 <code>package</code> 观察者注册接入），只改名与暴露方式。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+
+  <details>
+    <summary>下游用法（2026-12-03 在本机 grep CodeOrganizer、StarLight、NeteaseCloudMusicUploader、RuntimeViewer、UXKitCoordinator）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>API</th><th>用量</th><th>分布</th></tr></thead>
+        <tbody>
+          <tr><td><code>mode: .asSheet</code></td><td class="numeric">11</td><td>CodeOrganizer 9、NeteaseCloudMusicUploader 1、RuntimeViewer 1</td></tr>
+          <tr><td><code>mode: .asPopover(...)</code></td><td class="numeric">2</td><td>CodeOrganizer 1、RuntimeViewer 1</td></tr>
+          <tr><td><code>.asModalWindow</code>、<code>.animator(animator:)</code>、对 <code>PresentationMode</code> 做 <code>switch</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>present(onRoot:...)</code> / <code>dismiss(toRoot:)</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>Container</code>、<code>embed</code>、<code>transition(to:in:)</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>.select(index:)</code></td><td class="numeric">5</td><td>CodeOrganizer 2、RuntimeViewer 3</td></tr>
+          <tr><td><code>.remove(at:)</code>、<code>.collapse(itemAt:)</code>、<code>.expand(itemAt:)</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>.route(on:to:)</code></td><td class="numeric">5</td><td>全在 StarLight</td></tr>
+          <tr><td><code>.closePopover()</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>router.rx.trigger()</code> / <code>rx.trigger(route)</code></td><td class="numeric">25</td><td>全部经 <code>emit(to:)</code> / <code>bind(to:)</code>，接收方都是 <code>any Router</code></td></tr>
+          <tr><td>对具体协调器调用 <code>.rx</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>rx.didCompleteTransition()</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td>给协调器的 <code>rootViewController</code> 赋值</td><td class="numeric">1</td><td>CodeOrganizer 的 <code>RepositoryCoordinator</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>RxSwift（6.10.2，本机构建目录里的 checkout）</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>Binder.init&lt;Target: AnyObject&gt;(_:scheduler:binding:)</code>（<code>RxSwift/Binder.swift:28</code>）弱持有 target，默认调度器是 <code>MainScheduler()</code>。</li>
+        <li><code>MainScheduler.scheduleInternal</code>（<code>RxSwift/Schedulers/MainScheduler.swift:58</code>）：当前在主线程、且没有排队中的任务时直接执行，否则 <code>DispatchQueue.main.async</code>。所以改用 <code>Binder</code> 后，从主线程发出的事件会同步触发路由。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>Swift 编译器的相关规则（本机 <code>/Volumes/SwiftProjects/swift-project/swift</code>）</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>同名的属性与无参方法互相冲突。</strong> <code>lib/AST/Decl.cpp</code> 的 <code>swift::conflicting</code>：一个是复合名、一个不是时，只有当函数带参数才不冲突。所以无法在保留 <code>didCompleteTransition()</code> 方法的同时新增同名属性，属性只能另起名。</li>
+        <li><strong>重载计分里只有空存在类型（<code>Any</code>）的转换有专门的分数</strong>（<code>include/swift/Sema/Score.h</code> 的 <code>SK_EmptyExistentialConversion</code>）。<code>embed(_:in:)</code> 同时提供 <code>NSView</code> 重载与 <code>any Container</code> 重载时，传入 <code>NSView</code> 子类可能出现平局导致歧义，所以废弃的 <code>Container</code> 重载要加 <code>@_disfavoredOverload</code>。</li>
+        <li><strong>访问器可以单独标 <code>@available</code></strong>（<code>test/attr/attr_availability.swift:953</code> 的 <code>@available(*, deprecated) set {}</code>）。本提案最终没有用到它（见被放弃的假设里关于 <code>rootViewController</code> 的一条）。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>被证伪或放弃的假设</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>「Rx 扩展应该换成 RxSwift 的 <code>Reactive&lt;Base&gt;</code>」</strong>：<code>Reactive&lt;Base&gt;</code> 的扩展要写 <code>where Base: Router</code>，而 <code>any Router&lt;Route&gt;</code> 这个存在类型不遵循 <code>Router</code>（带关联类型的协议不自我遵循）。下游 25 处调用全部发生在 <code>any Router</code> 上，换过去它们全部失效。保留 <code>ReactiveRouter</code>。</li>
+        <li><strong>「把 <code>rx.didCompleteTransition()</code> 原名改成属性」</strong>：与现有方法同名冲突（见上），改名为 <code>completedRoutes</code>，与关联提案的 <code>completedRoutes()</code> 对齐。</li>
+        <li><strong>「<code>ViewCoordinator.rootViewController</code> 应与 <code>SceneCoordinator.rootWindowController</code> 一样改成 <code>let</code>」</strong>：CodeOrganizer 依赖它的 setter，而可写本身并不导致错误（转场执行时才读它）。不改。</li>
+        <li><strong>「给 <code>closePopover()</code> 加一个受窗口约束的同名重载」</strong>：在 <code>SceneTransition</code> 上下文里更具体的重载会胜出，现有的 <code>.closePopover()</code> 会悄悄从「关全部」变成「只关本窗口」。改用新名字。</li>
+        <li><strong>「<code>PresentationMode</code> 直接挪到顶层，名字不变」</strong>：SwiftUI 有同名的 <code>PresentationMode</code>，同时 import 两者的文件里写类型名会歧义。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>尚未验证（推测）</summary>
+    <div class="details-body">
+      <ul>
+        <li>把 <code>base</code>（类型为 <code>any Router&lt;Route&gt;</code>）直接传给 <code>Binder.init&lt;Target: AnyObject&gt;</code>：类约束的存在类型应能满足 <code>AnyObject</code> 布局约束，<code>Target</code> 绑定为存在类型本身。若编译器不接受，就按 <code>Binder</code> 的同一做法手写一个 <code>ObserverType</code>（弱持有 router，经 <code>MainScheduler</code> 调度），返回类型改为 <code>some ObserverType</code>，调用方写法不变。（第 4 步）</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <details>
+    <summary>8 条被放弃的方案</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>换成 RxSwift 的 <code>Reactive&lt;Base&gt;</code></strong>：<code>any Router&lt;Route&gt;</code> 不遵循 <code>Router</code>，下游 25 处全部失效（见被证伪的假设）。</li>
+        <li><strong>Rx 的 <code>trigger</code> 保持 <code>Task</code> 中转</strong>：时序不变，但与 RxCocoa 其他 UI 绑定不一致，按钮点击到转场开始之间多一轮主线程。用户选择改用 <code>Binder</code>。</li>
+        <li><strong>把 <code>rx.didCompleteTransition</code> 原名改成属性</strong>：与现有方法冲突，编译不过。</li>
+        <li><strong><code>present(onRoot:)</code> / <code>dismiss(toRoot:)</code> 直接降为 internal</strong>：下游用量为 0，可以直接改；但用户定的规则是旧 API 一律保留一个版本并标废弃。</li>
+        <li><strong><code>PresentationMode</code> 挪到顶层并保留枚举</strong>：仍不能无破坏地加 case；名字与 SwiftUI 冲突。</li>
+        <li><strong><code>Container</code> 保留，只把 <code>view</code> 改名</strong>：协议本身的唯一用途就是两种参数合一，重载更直接，也不往 AppKit 类型上挂成员。</li>
+        <li><strong><code>closePopover()</code> 加受约束的同名重载</strong>：会悄悄改变现有调用的行为。</li>
+        <li><strong>合并 sheet / 模态的多条路</strong>：它们的生命周期与关闭方式确实不同（AppKit 视图控制器呈现、窗口 sheet、模态会话、阻塞模态循环），合并会丢能力；缺的只是选择依据。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+
+  <details>
+    <summary>源码兼容性（source compatibility）</summary>
+    <div class="details-body">
+      <p><strong>下游实际用到的写法全部只收到废弃警告</strong>，带 <code>renamed:</code> 的都有 fix-it：</p>
+<pre><code><span class="token-comment">// before</span>
+<span class="token-keyword">return</span> .presentOnRoot(viewController, mode: .asSheet)
+<span class="token-keyword">return</span> .present(viewController, mode: .asPopover(relativeToRect: view.bounds, ofView: view, preferredEdge: .maxY, behavior: .transient))
+<span class="token-keyword">return</span> .select(index: 0)
+<span class="token-keyword">return</span> .route(on: mainCoordinator, to: .present)
+<span class="token-comment">// after</span>
+<span class="token-keyword">return</span> .presentOnRoot(viewController, mode: .sheet)
+<span class="token-keyword">return</span> .present(viewController, mode: .popover(relativeTo: view.bounds, of: view, preferredEdge: .maxY))
+<span class="token-keyword">return</span> .selectItem(at: 0)
+<span class="token-keyword">return</span> .route(.present, on: mainCoordinator)</code></pre>
+      <p>真正的破坏（下游用量均为 0）：</p>
+      <ul>
+        <li>对 <code>NSViewController.PresentationMode</code> 做 <code>switch</code> / <code>if case</code> 的代码：它不再是枚举。</li>
+        <li>把 <code>rx.trigger()</code> 的返回值存进 <code>AnyObserver</code> 类型变量的代码：返回类型改为 <code>Binder</code>。</li>
+      </ul>
+      <p>行为变化：<code>rx.trigger()</code> 在主线程上改为同步触发。下游 25 处绑定里，若有代码依赖「触发晚一轮」（例如在同一个事件处理里先 <code>emit</code> 路由、再修改该路由要读的状态），顺序会变。迁移时逐处检查。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>ABI 兼容性（条件项）</summary>
+    <div class="details-body">
+      <p>不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>下游影响</summary>
+    <div class="details-body">
+      <ul>
+        <li>CodeOrganizer：11 处 <code>.asSheet</code> / <code>.asPopover</code>、2 处 <code>select(index:)</code>、17 处 <code>rx.trigger</code> 的时序变化。</li>
+        <li>StarLight：5 处 <code>route(on:to:)</code>。</li>
+        <li>NeteaseCloudMusicUploader：1 处 <code>.asSheet</code>、2 处 <code>rx.trigger</code>。</li>
+        <li>RuntimeViewer：1 处 <code>.asSheet</code>、1 处 <code>.asPopover</code>、3 处 <code>select(index:)</code>、6 处 <code>rx.trigger</code>。</li>
+        <li>UXKitCoordinator：不受本提案影响。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>文档与示例</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>README.md</code>：Core Concepts 里的工厂列表改用新名字；新增 sheet 与模态的选择表；Reactive Extensions 一节写明 <code>Binder</code> 的同步时序、<code>coordinator.rx.trigger()</code> 可用、<code>completedRoutes</code>。</li>
+        <li><code>CLAUDE.md</code>：Transition Factory Map（<code>Transition+Init</code> 的 <code>ViewPresentationMode</code>、<code>Transition+Embed</code> 的两组重载、<code>Transition+TabView</code> / <code>Transition+SplitView</code> 的新名字、<code>Transition+Window</code> 的 <code>closePopoverInContextWindow()</code>、<code>Transition+Global</code> 里关于 <code>PopoverRegistry.close(in:)</code> 的说法）、Rx bindings 一节。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="evolution-policy">
+  <h2>API 演进与废弃策略</h2>
+  <ul>
+    <li>所有被替代的写法保留一个版本并标 <code>@available(*, deprecated, ...)</code>，能用 <code>renamed:</code> 的都用。</li>
+    <li>0.6.0 标废弃，0.7.0 删除，与关联提案同一节奏。</li>
+    <li>库仍在 0.x，次版本号即可，不需要跳到 1.0。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>前提：关联提案已经落地（工厂用 <code>Transition.Context</code> 写法，Rx 的 relay 已接入观察者注册）。每一步都要在普通配置与 <code>--traits StateRestoration</code> 下构建并测试通过，库的构建零警告。</p>
+  <ol>
+    <li><strong><code>ViewPresentationMode</code> 与 internal 的呈现 / 关闭方法</strong> —— 改动地图里 <code>ViewPresentationMode</code>、<code>NSViewController+Transition.swift</code> 两行、<code>Transition+Init.swift</code> 的四个工厂、<code>setRoot(for:)</code>
+      <ul>
+        <li>行为：<code>deprecatedAsSheetSpellingProducesSheetMode</code></li>
+        <li>行为：<code>popoverModeDefaultsToTransientBehavior</code></li>
+        <li>行为：<code>presentModalWindowModePresentsFromTopmostViewController</code>（沿用现有「最近呈现的那个」测试，改用新拼写）</li>
+        <li>行为：<code>deprecatedPresentOnRootForwardsToTransitionImplementation</code></li>
+      </ul>
+    </li>
+    <li><strong><code>embed</code> / <code>transition(to:in:)</code> 的两组重载</strong> —— 改动地图里 <code>Container.swift</code>、<code>Transition+Embed.swift</code>
+      <ul>
+        <li>行为：<code>embedInViewUsesOwningViewControllerAsParent</code></li>
+        <li>行为：<code>embedInViewControllerAddsChildAndPinsItsView</code></li>
+        <li>行为：<code>embedInViewWithoutOwningViewControllerFallsBackToContext</code></li>
+        <li>行为：<code>transitionInViewControllerSwapsEmbeddedChildren</code></li>
+        <li>行为：<code>deprecatedContainerOverloadStillEmbeds</code></li>
+      </ul>
+    </li>
+    <li><strong>标签统一、<code>route(on:to:)</code>、<code>closePopoverInContextWindow()</code></strong> —— 改动地图里 <code>Transition+TabView.swift</code>、<code>Transition+SplitView.swift</code>、<code>Transition+Init.swift</code> 的 <code>route</code> 与 <code>multiple</code>、<code>Transition+Window.swift</code>
+      <ul>
+        <li>行为：<code>selectItemSelectsTabAtIndex</code></li>
+        <li>行为：<code>removeItemRemovesTabAtIndex</code></li>
+        <li>行为：<code>collapseItemAndExpandItemToggleSplitItem</code></li>
+        <li>行为：<code>deprecatedRouteOnToStillRoutes</code></li>
+        <li>行为：<code>closePopoverInContextWindowLeavesOtherWindowsPopoverOpen</code>（依赖 window server，无窗口服务时 <code>XCTSkip</code>）</li>
+      </ul>
+    </li>
+    <li><strong>Rx</strong> —— 改动地图里 <code>Router+Rx.swift</code>、<code>Package.swift</code> 的测试目标、<code>RouterRxTests.swift</code>
+      <ul>
+        <li>行为：<code>triggerBinderTriggersSynchronouslyOnMainThread</code></li>
+        <li>行为：<code>triggerBinderHopsToMainThreadFromBackgroundThread</code></li>
+        <li>行为：<code>coordinatorRxTriggerTriggersRoute</code></li>
+        <li>行为：<code>completedRoutesEmitsWhenCompleteTransitionOverrideSkipsSuper</code></li>
+        <li>检查点：验证「尚未验证」里 <code>Binder</code> 接受 <code>any Router&lt;Route&gt;</code> 的推测，不成立就按备选写法实现。</li>
+      </ul>
+    </li>
+    <li><strong>文档</strong> —— 改动地图里 <code>README.md</code>、<code>CLAUDE.md</code>
+      <ul>
+        <li>行为：README 里的示例与选择表对照新 API 编译（人工核对）。</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-warning">
+    <p class="callout-title">收尾时必须判断两件事（判断结果写进决策日志，不允许沉默跳过）</p>
+    <ul>
+      <li><strong>要不要配套专题文章</strong> —— sheet 与模态的选择表是「从签名看不出来」的调用方契约，写进 README；不另立文章，落地时再确认。</li>
+      <li><strong>有没有引入新术语</strong> —— 「上下文窗口」（context window）已在注释里使用，若项目届时建术语表就登记。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>7 条，最近一条：用户批准，排在关联提案之后实现</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-03</td><td>Created as Draft</td><td>架构评审列出一批公开 API 细节问题与 Rx 扩展的问题；用户决定全部处理，旧写法保留并标废弃</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>Rx 的 <code>trigger</code> 改用 <code>Binder</code></td><td>与 RxCocoa 其他 UI 绑定一致，主线程上同步触发；用户批准</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>不换成 <code>Reactive&lt;Base&gt;</code></td><td><code>any Router&lt;Route&gt;</code> 不遵循 <code>Router</code>，下游 25 处调用会失效；撤回评审里的这条建议</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>Rx 完成流改名为 <code>completedRoutes</code></td><td>与现有方法同名的属性无法共存；名字与关联提案的 <code>completedRoutes()</code> 对齐</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>不改 <code>rootViewController</code> 的可写性</td><td>CodeOrganizer 依赖它的 setter，可写本身不导致错误；撤回评审里的这条建议</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>单窗口关闭 popover 用新名字 <code>closePopoverInContextWindow()</code></td><td>同名的受约束重载会悄悄改变现有 <code>.closePopover()</code> 调用的行为</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>用户批准，排在关联提案之后实现</td><td>状态改为 Accepted；依赖关联提案的 <code>Transition.Context</code> 与完成观察入口，所以从它的功能分支切出</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

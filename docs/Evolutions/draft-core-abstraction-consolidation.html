@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 协调器核心抽象收敛</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 协调器核心抽象收敛</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-03</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-03</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-core-abstraction-consolidation.md</code></dd></div>
+  </dl>
+  <dl class="meta">
+    <div><dt>所属愿景</dt><dd>无</dd></div>
+    <div><dt>关联提案</dt><dd><a href="draft-public-api-surface-cleanup.md">公开 API 细节清理与 Rx 扩展对齐</a>——在本提案之后落地，Rx 的完成流沿用本提案的观察入口与命名</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/core-abstraction-consolidation</code></dd></div>
+    <div><dt>配套文档</dt><dd>待定 —— 落地时登记实现说明 / 使用指南的链接</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#evolution">API 演进</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>把协调器的几块核心抽象收紧，让库自己的不变量由类型保证，而不是靠使用方守约定。共五件事：一、新增非泛型基类 <code>CoordinatorNode</code>，由它持有 <code>parent</code> / <code>children</code> 并负责所有摘除路径，<code>Coordinating</code> 加上「必须是 <code>CoordinatorNode</code> 子类」的父类约束，<code>registerParent</code> / <code>unregisterParent</code> 标废弃；二、「能不能从父节点摘掉」从协议扩展里的类型判断改成基类上的 <code>open var isRemovableFromParent</code>，<code>ViewCoordinator</code>、<code>SceneCoordinator</code> 各自覆盖，app 的子类也能覆盖；三、路由完成的通知不再经过可覆盖的 <code>completeTransition(for:)</code>，子类不调 <code>super</code> 也不会让观察者断流，并新增不依赖 Rx 的 <code>completedRoutes() -&gt; AsyncStream&lt;Route&gt;</code>；四、转场闭包改为接收一个 <code>Transition.Context</code> 和非可选的 completion，旧的四参数闭包保留并标废弃；五、<code>Router</code> 的协议要求改为 <code>trigger(_:with:completion:)</code>，<code>contextTrigger</code> 标废弃，新增 <code>async</code> 的 <code>triggerAndWait(_:with:)</code>，<code>TransitionPerformer</code> 标废弃。所有被替换的公开 API 都保留一个版本并标 <code>deprecated</code>，不改变任何转场的时序。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">批准提案</p>
+    <p>本提案属于完整档，状态置为 <code>Accepted</code> 后才开始实现。</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增（文本图中的 <code>+</code>）</li>
+    <li><i class="swatch swatch-changed"></i>修改（文本图中的 <code>~</code>）</li>
+    <li><i class="swatch swatch-removed"></i>删除（文本图中的 <code>-</code>）</li>
+    <li><i class="swatch swatch-kept"></i>不变（无标记）</li>
+  </ul>
+
+  <h3>类型与协议的关系</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1110 546" role="img" aria-label="Type and protocol relationships">
+    <!-- Left: class hierarchy -->
+    <rect class="group" x="10" y="10" width="500" height="524" rx="10"/>
+    <text class="group-label" x="22" y="30">Classes</text>
+
+    <rect class="box-kept" x="20" y="42" width="150" height="30" rx="6"/>
+    <text x="32" y="62">NSResponder</text>
+
+    <rect class="box-added" x="20" y="96" width="480" height="144" rx="6"/>
+    <text x="32" y="116">+ CoordinatorNode</text>
+    <text class="caption" x="300" y="116">open, internal init()</text>
+    <text x="47" y="138">parent / children / identifier</text>
+    <text class="caption" x="300" y="138">(moved from Coordinator)</text>
+    <text x="47" y="156">addChild / removeChild / removeAllChildren /</text>
+    <text x="47" y="174">removeFromParent / removeChildrenIfNeeded</text>
+    <text x="32" y="192">+ isRemovableFromParent: Bool</text>
+    <text class="caption" x="300" y="192">open, default false</text>
+    <text x="32" y="210">+ reportCompletedRoute(_:)</text>
+    <text class="caption" x="300" y="210">internal, not overridable</text>
+    <text x="32" y="228">~ registerParent / unregisterParent</text>
+    <text class="caption" x="300" y="228">deprecated, still work</text>
+
+    <rect class="box-changed" x="50" y="262" width="450" height="126" rx="6"/>
+    <text x="62" y="282">~ Coordinator&lt;Route, Transition&gt;</text>
+    <text x="62" y="304">~ trigger(_:with:completion:)</text>
+    <text class="caption" x="292" y="304">open, primary entry</text>
+    <text x="62" y="322">~ contextTrigger(...)</text>
+    <text class="caption" x="292" y="322">deprecated, forwards</text>
+    <text x="62" y="340">~ completeTransition(for:)</text>
+    <text class="caption" x="292" y="340">hook only, empty default</text>
+    <text x="62" y="358">+ completedRoutes() -&gt; AsyncStream&lt;Route&gt;</text>
+    <text x="62" y="376"><tspan>- </tspan><tspan class="strike">didCompleteTransition</tspan></text>
+    <text class="caption" x="292" y="376">package closure, removed</text>
+
+    <rect class="box-changed" x="80" y="402" width="420" height="36" rx="6"/>
+    <text x="92" y="425">~ ViewCoordinator</text>
+    <text class="caption" x="260" y="425">overrides isRemovableFromParent</text>
+    <rect class="box-changed" x="80" y="446" width="420" height="36" rx="6"/>
+    <text x="92" y="469">~ SceneCoordinator</text>
+    <text class="caption" x="260" y="469">overrides isRemovableFromParent</text>
+    <rect class="box-kept" x="80" y="490" width="420" height="36" rx="6"/>
+    <text x="92" y="513">AppCoordinator</text>
+    <text class="caption" x="260" y="513">default (never pruned)</text>
+
+    <path class="arrow" d="M 95 96 L 95 74"/>
+    <path class="arrow" d="M 50 325 L 35 325 L 35 242"/>
+    <path class="arrow" d="M 80 420 L 65 420 L 65 390"/>
+    <path class="arrow" d="M 80 464 L 65 464 L 65 390"/>
+    <path class="arrow" d="M 80 508 L 65 508 L 65 390"/>
+
+    <!-- Right: protocols and Transition -->
+    <rect class="group" x="520" y="10" width="580" height="524" rx="10"/>
+    <text class="group-label" x="532" y="30">Protocols and Transition</text>
+
+    <rect class="box-kept" x="530" y="42" width="560" height="108" rx="6"/>
+    <text x="542" y="62">protocol Router&lt;Route&gt;</text>
+    <text x="542" y="84">+ trigger(_:with:completion:)</text>
+    <text class="caption" x="840" y="84">requirement</text>
+    <text x="542" y="102">~ contextTrigger(_:with:completion:)</text>
+    <text class="caption" x="840" y="102">requirement, deprecated</text>
+    <text x="542" y="120">+ triggerAndWait(_:with:) async</text>
+    <text class="caption" x="840" y="120">extension</text>
+    <text x="542" y="138"><tspan>- </tspan><tspan class="strike">trigger(_:)</tspan></text>
+    <text class="caption" x="840" y="138">overlapped trigger(_:completion:)</text>
+
+    <rect class="box-kept" x="530" y="172" width="560" height="144" rx="6"/>
+    <text x="542" y="192">protocol Coordinating&lt;Route, Transition&gt;</text>
+    <text x="542" y="214">~ : CoordinatorNode, Router</text>
+    <text class="caption" x="840" y="214">was: Router, TransitionPerformer</text>
+    <text x="542" y="232"><tspan>- </tspan><tspan class="strike">identifier / parent / children / addChild /</tspan></text>
+    <text x="557" y="250"><tspan class="strike">removeChild / ... / registerParent / unregisterParent</tspan></text>
+    <text x="557" y="268">prepareTransition(for:) / performTransition(_:with:completion:) /</text>
+    <text x="557" y="286">completeTransition(for:)</text>
+    <text x="542" y="304">+ finishTransition(for:)</text>
+    <text class="caption" x="840" y="304">internal extension</text>
+
+    <rect class="box-changed" x="530" y="328" width="560" height="32" rx="6"/>
+    <text x="542" y="349">~ protocol TransitionPerformer</text>
+    <text class="caption" x="840" y="349">deprecated</text>
+
+    <rect class="box-removed" x="530" y="370" width="560" height="32" rx="6"/>
+    <text x="542" y="391"><tspan>- </tspan><tspan class="strike">canBeRemovedAsChild()</tspan></text>
+    <text class="caption" x="720" y="391">on Coordinating, ViewPresentable, WindowPresentable</text>
+
+    <rect class="box-kept" x="530" y="412" width="560" height="108" rx="6"/>
+    <text x="542" y="432">struct Transition&lt;WindowController, ViewController&gt;</text>
+    <text x="542" y="454">+ Context { windowController, options, viewController (lazy fallback) }</text>
+    <text x="542" y="472">+ init(presentables:perform: (Context, completion) -&gt; Void)</text>
+    <text x="542" y="490">~ init(presentables:perform: PerformClosure)</text>
+    <text class="caption" x="880" y="490">deprecated, adapts</text>
+    <text x="542" y="508"><tspan>- </tspan><tspan class="strike">static resolveViewController(_:windowController:)</tspan></text>
+
+    <path class="arrow" d="M 570 172 L 570 152"/>
+    <path class="arrow" d="M 530 214 L 515 214 L 515 168 L 502 168"/>
+  </svg>
+  </div>
+  <p class="figure-caption">实线箭头指向父类或被继承的协议。<code>Coordinating</code> 的两条箭头即它的新声明 <code>: CoordinatorNode, Router</code>。盒子颜色表示类型本身的变化，行首的 <code>+</code> / <code>~</code> / <code>-</code> 表示成员的变化；删除的成员加删除线。</p>
+
+  <h3>路由完成的调用链</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 540" role="img" aria-label="Route completion call chain">
+    <rect class="box-kept" x="20" y="20" width="540" height="28" rx="6"/>
+    <text x="32" y="39">router.trigger(route, with: options, completion: callerCompletion)</text>
+
+    <rect class="box-kept" x="60" y="60" width="310" height="28" rx="6"/>
+    <text x="72" y="79">Coordinator.trigger(_:with:completion:)</text>
+
+    <rect class="box-kept" x="100" y="100" width="330" height="28" rx="6"/>
+    <text x="112" y="119">performRoute(route, with: options)</text>
+    <text class="caption" x="372" y="119">private</text>
+
+    <rect class="box-kept" x="140" y="140" width="240" height="28" rx="6"/>
+    <text x="152" y="159">prepareTransition(for: route)</text>
+
+    <rect class="box-kept" x="140" y="180" width="345" height="28" rx="6"/>
+    <text x="152" y="199">performTransition(transition, with: options)</text>
+
+    <rect class="box-kept" x="180" y="220" width="180" height="28" rx="6"/>
+    <text x="192" y="239">transition completion</text>
+
+    <rect class="box-kept" x="220" y="260" width="450" height="28" rx="6"/>
+    <text x="232" y="279">removeChildrenIfNeeded()</text>
+    <text class="caption" x="425" y="279">asks child.isRemovableFromParent</text>
+
+    <rect class="box-kept" x="220" y="300" width="160" height="28" rx="6"/>
+    <text x="232" y="319">callerCompletion()</text>
+
+    <rect class="box-added" x="220" y="340" width="490" height="28" rx="6"/>
+    <text x="232" y="359">+ finishTransition(for: route)</text>
+    <text class="caption" x="468" y="359">Coordinating extension, internal</text>
+
+    <rect class="box-kept" x="260" y="380" width="470" height="28" rx="6"/>
+    <text x="272" y="399">completeTransition(for: route)</text>
+    <text class="caption" x="508" y="399">subclass hook, super optional</text>
+
+    <rect class="box-added" x="260" y="420" width="490" height="28" rx="6"/>
+    <text x="272" y="439">+ reportCompletedRoute(route)</text>
+    <text class="caption" x="508" y="439">CoordinatorNode, not overridable</text>
+
+    <rect class="box-kept" x="300" y="460" width="250" height="28" rx="6"/>
+    <text x="312" y="479">completedRoutes() continuations</text>
+
+    <rect class="box-kept" x="300" y="500" width="200" height="28" rx="6"/>
+    <text x="312" y="519">RxCocoaCoordinator relay</text>
+
+    <path class="arrow" d="M 34 48 L 34 74 L 58 74"/>
+    <path class="arrow" d="M 74 88 L 74 114 L 98 114"/>
+    <path class="arrow" d="M 114 128 L 114 154 L 138 154"/>
+    <path class="arrow" d="M 114 128 L 114 194 L 138 194"/>
+    <path class="arrow" d="M 154 208 L 154 234 L 178 234"/>
+    <path class="arrow" d="M 194 248 L 194 274 L 218 274"/>
+    <path class="arrow" d="M 194 248 L 194 314 L 218 314"/>
+    <path class="arrow" d="M 194 248 L 194 354 L 218 354"/>
+    <path class="arrow" d="M 234 368 L 234 394 L 258 394"/>
+    <path class="arrow" d="M 234 368 L 234 434 L 258 434"/>
+    <path class="arrow" d="M 274 448 L 274 474 L 298 474"/>
+    <path class="arrow" d="M 274 448 L 274 514 L 298 514"/>
+
+    <rect class="box-kept" x="740" y="20" width="195" height="28" rx="6"/>
+    <text x="752" y="39">init(initialRoute:)</text>
+    <rect class="box-added" x="680" y="80" width="300" height="28" rx="6"/>
+    <text x="692" y="99">+ finishTransition(for: initialRoute)</text>
+    <path class="arrow" d="M 837 48 L 837 78"/>
+
+    <rect class="box-kept" x="740" y="150" width="195" height="28" rx="6"/>
+    <text x="752" y="169">Transition.route(_:on:)</text>
+    <rect class="box-added" x="705" y="210" width="250" height="28" rx="6"/>
+    <text x="717" y="229">+ finishTransition(for: route)</text>
+    <path class="arrow" d="M 837 178 L 837 208"/>
+  </svg>
+  </div>
+  <p class="figure-caption">箭头从调用方指向被调用方，同一层的兄弟节点按调用顺序自上而下排列。绿色是新增的两个环节：报告完成统一经过 <code>finishTransition(for:)</code>，先调子类钩子，再由不可覆盖的 <code>reportCompletedRoute</code> 通知观察者。右侧是另外两个报告完成的地方。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/CocoaCoordinator/Coordinators/CoordinatorNode.swift</code> · <code>CoordinatorNode</code></td><td><span class="tag tag-added">新增</span></td><td><code>parent</code>、<code>children</code>、<code>identifier</code>、树的增删与剪枝、<code>detach</code>；internal <code>init()</code>；<code>isRemovableFromParent</code>；已完成路由的观察者表与 <code>reportCompletedRoute(_:)</code>；废弃的 <code>registerParent</code> / <code>unregisterParent</code></td><td>让树的不变量由一个非泛型基类独占</td><td class="numeric">1、2、3</td></tr>
+      <tr><td><code>Coordinators/Coordinating.swift</code> · <code>Coordinating</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>CoordinatorNode</code> 父类约束；删除树相关要求与空的 <code>unregisterParent()</code> 默认实现；自己声明 <code>associatedtype Transition</code> 和 <code>performTransition</code>；不再继承 <code>TransitionPerformer</code>；新增 internal 扩展 <code>finishTransition(for:)</code></td><td>协议只描述路由，树交给基类</td><td class="numeric">1、3、5</td></tr>
+      <tr><td><code>Coordinators/Coordinator.swift</code> · <code>Coordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>改继承 <code>CoordinatorNode</code>，删掉搬走的树代码与 <code>didCompleteTransition</code> 闭包；<code>completeTransition(for:)</code> 默认实现置空；实现 <code>trigger(_:with:completion:)</code>，<code>contextTrigger</code> 标废弃，两者共用私有的 <code>performRoute</code>；新增 <code>completedRoutes()</code> 与 <code>package</code> 的观察者注册；<code>init(initialRoute:)</code> 改调 <code>finishTransition</code></td><td>第 1、3、5 块</td><td class="numeric">1、3、5</td></tr>
+      <tr><td><code>Coordinators/Coordinator.swift</code> · <code>extension Coordinating</code> 里的 <code>canBeRemovedAsChild()</code></td><td><span class="tag tag-removed">删除</span></td><td>由 <code>isRemovableFromParent</code> 取代</td><td>第 2 块</td><td class="numeric">2</td></tr>
+      <tr><td><code>Coordinators/ViewCoordinator.swift</code> · <code>ViewCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>覆盖 <code>isRemovableFromParent</code></td><td>第 2 块</td><td class="numeric">2</td></tr>
+      <tr><td><code>Coordinators/SceneCoordinator.swift</code> · <code>SceneCoordinator</code></td><td><span class="tag tag-changed">修改</span></td><td>覆盖 <code>isRemovableFromParent</code>（含状态恢复暂缓）；<code>rootWindowWillClose()</code> 改问 <code>isRemovableFromParent</code>，去掉手动消歧义</td><td>第 2 块</td><td class="numeric">2</td></tr>
+      <tr><td><code>Protocols/ViewPresentable.swift</code> · <code>canBeRemovedAsChild()</code></td><td><span class="tag tag-removed">删除</span></td><td>删除扩展方法；<code>isInViewHierarchy</code> 由 <code>fileprivate</code> 改 internal</td><td>供 <code>ViewCoordinator</code> 覆盖时使用</td><td class="numeric">2</td></tr>
+      <tr><td><code>Protocols/WindowPresentable.swift</code> · <code>canBeRemovedAsChild()</code></td><td><span class="tag tag-removed">删除</span></td><td>删除扩展方法；<code>isInWindowHierarchy</code> 由 <code>fileprivate</code> 改 internal</td><td>供 <code>SceneCoordinator</code> 覆盖时使用</td><td class="numeric">2</td></tr>
+      <tr><td><code>Transitions/Transition.swift</code> · <code>Transition</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>Context</code> 与新的 <code>init(presentables:perform:)</code>；存储改为新闭包；<code>perform(on:in:with:completion:)</code> 构造 <code>Context</code>；旧 init 与 <code>PerformClosure</code> 标废弃并转接</td><td>第 4 块</td><td class="numeric">4</td></tr>
+      <tr><td><code>Transitions/Transition+Init.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删除 <code>resolveViewController</code>；所有工厂改用新闭包；<code>.multiple</code> 向每一段传未回退的视图控制器；<code>route(_:on:)</code> 改调 <code>finishTransition</code></td><td>第 3、4 块</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>Transitions/Transition+Window.swift</code>、<code>Transition+Global.swift</code>、<code>Transition+SplitView.swift</code>、<code>Transition+TabView.swift</code>、<code>Transition+Embed.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>所有工厂改用新闭包，<code>completion?()</code> 改 <code>completion()</code></td><td>第 4 块，消除库内的废弃警告</td><td class="numeric">4</td></tr>
+      <tr><td><code>Transitions/TransitionPerformer.swift</code> · <code>TransitionPerformer</code></td><td><span class="tag tag-changed">修改</span></td><td>标废弃；<code>Coordinator</code> 的遵循移进一个标废弃的扩展</td><td>第 5 块</td><td class="numeric">5</td></tr>
+      <tr><td><code>Transitions/TransitionContext.swift</code> · <code>TransitionContext</code>、<code>ContextPresentationHandler</code></td><td><span class="tag tag-changed">修改</span></td><td>只在文档注释里标为旧接口；新增 internal 的 <code>EmptyTransitionContext</code></td><td>供 <code>contextTrigger</code> 的默认实现使用</td><td class="numeric">5</td></tr>
+      <tr><td><code>Routers/Router.swift</code> · <code>Router</code></td><td><span class="tag tag-changed">修改</span></td><td>新要求 <code>trigger(_:with:completion:)</code>；<code>contextTrigger</code> 要求标废弃；两个互相转发的默认实现（<code>trigger</code> 的那个标废弃）；删除 <code>trigger(_:)</code>；新增 <code>triggerAndWait(_:with:)</code></td><td>第 5 块</td><td class="numeric">5</td></tr>
+      <tr><td><code>Routers/RedirectionRouter.swift</code> · <code>RedirectionRouter</code></td><td><span class="tag tag-changed">修改</span></td><td>实现 <code>trigger(_:with:completion:)</code>，<code>contextTrigger</code> 标废弃</td><td>第 5 块</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/RxCocoaCoordinator/Router+Rx.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>Rx 的 relay 改为经 <code>package</code> 观察者注册接收完成事件</td><td><code>didCompleteTransition</code> 闭包被删除</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/CocoaCoordinatorTests/TestSupport.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增覆盖 <code>isRemovableFromParent</code> 的测试协调器、只实现 <code>contextTrigger</code> 的旧式路由器、只实现 <code>trigger</code> 的新式路由器</td><td>测试替身</td><td class="numeric">2、5</td></tr>
+      <tr><td><code>Tests/CocoaCoordinatorTests/CoordinatorTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>didCompleteTransition</code> 闭包的用法改为观察者注册；补充各步的行为测试</td><td>见落地步骤</td><td class="numeric">1–5</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>架构一节加 <code>CoordinatorNode</code>、改写 <code>Coordinating</code> / <code>Router</code>；不变量里的剪枝、关窗剪枝、完成纪律、状态恢复几条改用新名字</td><td>文档与代码同批</td><td class="numeric">6</td></tr>
+      <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>用法示例改为 <code>trigger</code>；新增 <code>triggerAndWait</code>、<code>completedRoutes()</code>、<code>isRemovableFromParent</code>、自定义转场的新闭包写法</td><td>对外文档</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>2026-12-03 的架构评审在协调器核心找到五处结构问题。它们的共同点是：库的规则写在注释和 <code>CLAUDE.md</code> 里，类型系统却允许使用方（甚至库自己的子类）悄悄违反。</p>
+  <ol>
+    <li><strong>摘除判断靠类型判断，无法覆盖。</strong> 转场结束后，父协调器用 <code>Coordinating.canBeRemovedAsChild()</code>（<code>Sources/CocoaCoordinator/Coordinators/Coordinator.swift:158</code>）决定子协调器去留。它在协议扩展里用 <code>as? any ViewPresentable</code> / <code>as? any WindowPresentable</code> 分派到另外两个同名扩展方法（<code>Protocols/ViewPresentable.swift:45</code>、<code>Protocols/WindowPresentable.swift:17</code>）。三个同名方法挂在三个协议上，<code>SceneCoordinator.rootWindowWillClose()</code> 只能先把 <code>self</code> 转成 <code>any WindowPresentable</code> 来消歧义（<code>Coordinators/SceneCoordinator.swift:138</code>）；状态恢复的「暂不摘除」也用 <code>#if StateRestoration</code> 塞进这个通用扩展。更实际的问题是 app 无法参与：<code>CLAUDE.md</code> 写明「为复用而隐藏的窗口算可移除，其所有者必须自行持有协调器」，NSDocument 窗口的设计笔记（<code>docs/StateRestorationAndDocumentPlan.md</code> 第二节）也担心窗口关闭剪枝与文档关闭审批冲突——这些场景都只能靠覆盖 <code>rootWindowWillClose()</code> 整个关掉剪枝，没有「这个协调器我要留着」的表达方式。</li>
+    <li><strong><code>completeTransition(for:)</code> 既是钩子又是通知。</strong> 它是 <code>open</code> 的子类钩子，默认实现顺带调用 <code>package var didCompleteTransition</code> 闭包（<code>Coordinator.swift:9</code>、<code>:127</code>），而 RxCocoaCoordinator 的 <code>rx.didCompleteTransition()</code> 就挂在这个闭包上（<code>Sources/RxCocoaCoordinator/Router+Rx.swift</code>）。子类覆盖它却不调 <code>super</code>，Rx 流就静默断掉。这不是假设：下游 5 个项目里 <code>completeTransition(for:)</code> 被覆盖 10 处，只有 StarLight 的 <code>LoginCoordinator</code> 一处调了 <code>super</code>。状态恢复已经因为同一个原因不敢把 <code>invalidateRestorableState()</code> 放进 <code>completeTransition(for:)</code>（<code>CLAUDE.md</code> 的状态恢复不变量）。同时下游有不用 Rx 的观察需求：NeteaseCloudMusicUploader 覆盖 <code>completeTransition(for:)</code> 只为把完成事件转发给 delegate。</li>
+    <li><strong>树的写操作是公开的协议要求。</strong> <code>Coordinating</code> 要求 <code>registerParent(_:)</code> 和 <code>unregisterParent()</code>（<code>Coordinators/Coordinating.swift:17</code>、<code>:27</code>），注释却写「内部使用，不要直接调」；<code>unregisterParent()</code> 还有一个空的默认实现（<code>Coordinating.swift:35</code>），理由是「让已有的遵循者继续编译」。外部遵循者如果没实现它，<code>detach(_:)</code> 就清不掉 parent，正好违反 <code>CLAUDE.md</code> 的「Child detachment」不变量，而编译器一声不吭。实际上 <code>Coordinating</code> 只有 <code>Coordinator</code> 一个遵循者，下游也没有自定义遵循者。</li>
+    <li><strong>转场闭包的签名无法演进。</strong> <code>Transition.PerformClosure</code>（<code>Transitions/Transition.swift:5</code>）是四个位置参数的公开类型，UXKitCoordinator 用它写了 5 个工厂；以后给转场加任何上下文都是破坏性改动。completion 是 Optional，可 <code>Transition.perform</code> 总是传一个非空的 <code>CompletionGuard</code> 包装（<code>Transition.swift:28</code>），每个工厂因此都写 <code>completion?()</code>。「目标视图控制器要在执行时惰性解析」这条规则靠一个静态函数 <code>resolveViewController(_:windowController:)</code>（<code>Transitions/Transition+Init.swift:9</code>）在二十多个工厂里重复调用来维持。</li>
+    <li><strong><code>Router</code> 唯一的要求是最冷门的那个。</strong> 协议要求是 <code>contextTrigger(_:with:completion:)</code>（<code>Routers/Router.swift:11</code>），完成回调交回一个 <code>any TransitionContext</code>。库内部除了转发（<code>Routers/RedirectionRouter.swift:70</code>）没人读它；下游 RuntimeViewer 的两个自定义 <code>Router</code>（<code>DocumentState.swift</code> 里的选择路由器、<code>ExportingCompletionViewController.swift</code> 里的 <code>MockRouter</code>）为了调用 completion，分别硬造了一个 <code>EmptyRouteTransitionContext</code> 和一个 <code>AppTransition.none()</code>。便捷重载里 <code>trigger(_:)</code> 与 <code>trigger(_:completion: = nil)</code> 互相重叠。没有 <code>async</code> 写法，而下游已有多处在 <code>Task { }</code> 里调用 <code>trigger</code>。</li>
+  </ol>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p>分五块，每块都只动结构，不改变任何转场的时序（初始路由仍在 <code>init</code> 里同步执行，sheet 仍立即完成，completion 仍恰好调用一次）。</p>
+  <ol>
+    <li><strong><code>CoordinatorNode</code> 持有协调器树。</strong> 新增非泛型的 <code>open class CoordinatorNode: NSResponder</code>，把 <code>parent</code>、<code>children</code>、<code>identifier</code> 与 <code>addChild</code> / <code>removeChild</code> / <code>removeAllChildren</code> / <code>removeAllChildren(of:)</code> / <code>removeFromParent</code> / <code>removeChildrenIfNeeded</code> 从 <code>Coordinator</code> 搬过去。<code>addChild</code> 直接写子节点的 <code>parent</code>，<code>detach</code> 直接清，不再经过协议要求。<code>Coordinating</code> 改为 <code>protocol Coordinating&lt;Route, Transition&gt;: CoordinatorNode, Router</code>，只保留路由相关的三个要求。<code>CoordinatorNode</code> 只有 internal 的 <code>init()</code>，外部只能经由 <code>Coordinator</code> 的三个子类进入这棵树。<code>registerParent</code> / <code>unregisterParent</code> 留在 <code>CoordinatorNode</code> 上，标废弃，行为不变。</li>
+    <li><strong><code>isRemovableFromParent</code> 取代类型判断。</strong> <code>CoordinatorNode</code> 上新增 <code>open var isRemovableFromParent: Bool</code>，默认 <code>false</code>；<code>ViewCoordinator</code> 用根视图控制器的层级判据覆盖，<code>SceneCoordinator</code> 先判状态恢复的暂缓、再判根窗口是否在屏幕上。<code>removeChildrenIfNeeded()</code> 和 <code>SceneCoordinator.rootWindowWillClose()</code> 都只问这一个属性。三个协议扩展里的 <code>canBeRemovedAsChild()</code> 删除。app 的子类覆盖它，就能留住「内容故意不在屏幕上」的协调器。</li>
+    <li><strong>完成通知与钩子分离。</strong> 新增 internal 的 <code>Coordinating.finishTransition(for:)</code>：先调子类钩子 <code>completeTransition(for:)</code>，再由 <code>CoordinatorNode</code> 通知所有观察者。三个报告完成的地方（<code>trigger</code>、<code>init(initialRoute:)</code>、<code>Transition.route(_:on:)</code>）都改走它。<code>completeTransition(for:)</code> 的默认实现变为空，覆盖时调不调 <code>super</code> 都不影响通知。观察入口有两个：公开的 <code>Coordinator.completedRoutes() -&gt; AsyncStream&lt;Route&gt;</code>，以及给 RxCocoaCoordinator 用的 <code>package</code> 级注册方法。</li>
+    <li><strong><code>Transition.Context</code>。</strong> 转场闭包改为 <code>(Context, completion) -&gt; Void</code>。<code>Context</code> 带 <code>windowController</code>、<code>options</code>，以及在读取时惰性回退到 <code>contentViewController</code> 的 <code>viewController</code>；completion 非可选。旧的 <code>init(presentables:perform:)</code>（四参数闭包）与 <code>PerformClosure</code> 标废弃，内部转接到新形态并照旧传入未回退的视图控制器。库内所有工厂改用新形态。</li>
+    <li><strong><code>Router</code> 以 <code>trigger</code> 为要求。</strong> 协议要求改为 <code>trigger(_:with:completion:)</code>；<code>contextTrigger(_:with:completion:)</code> 仍是要求但标废弃。两者在扩展里互相转发：只实现新要求的遵循者自动满足旧要求；只实现旧要求的遵循者经一个标了废弃的默认 <code>trigger</code> 继续工作，并在遵循处收到警告。<code>Coordinator</code> 与 <code>RedirectionRouter</code> 实现 <code>trigger</code>，各自的 <code>contextTrigger</code> 标废弃（RuntimeViewer 的 30 多处调用因此得到带 fix-it 的警告）。删除与 <code>trigger(_:completion:)</code> 重叠的 <code>trigger(_:)</code>。新增 <code>triggerAndWait(_:with:) async</code>，另起名字以免和同步的 <code>trigger</code> 在 async 上下文里冲突。<code>TransitionPerformer</code> 标废弃，<code>Coordinating</code> 自己声明 <code>performTransition(_:with:completion:)</code>。</li>
+  </ol>
+
+  <h3>非目标</h3>
+  <ul>
+    <li>不把转场闭包改成 <code>async</code>：会让每次转场至少晚一轮主线程，初始路由不再同步执行（见替代方案）。</li>
+    <li>不改变 <code>init(initialRoute:)</code> 在初始化期间同步执行初始路由的行为。</li>
+    <li>不动 <code>Presentable</code> / <code>PresentationObserving</code> 的回调分派。</li>
+    <li>不删除任何被废弃的 API；删除放在下一个版本（见「API 演进与废弃策略」）。</li>
+    <li>本轮不给 <code>TransitionContext</code>、<code>ContextPresentationHandler</code> 加 <code>@available(deprecated)</code>（原因见「被证伪或放弃的假设」），只在文档注释里标为旧接口。</li>
+    <li>不迁移到 Swift 6 语言模式，不改 <code>Routable</code> 的 <code>@MainActor</code>。</li>
+    <li>公开 API 的细节清理（<code>PresentationMode</code>、<code>Container</code>、标签统一、Rx 的 <code>Binder</code> 等）属于关联提案，不在这里做。</li>
+    <li>不修 UXKitCoordinator 已有的编译错误。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+
+  <details>
+    <summary>1. <code>CoordinatorNode</code></summary>
+    <div class="details-body">
+<pre><code>import AppKit
+
+///
+/// The non-generic base class of every coordinator.
+///
+/// It owns the coordinator tree, so the tree's rules hold for every coordinator
+/// whatever its route and transition types. Subclass `ViewCoordinator`,
+/// `SceneCoordinator` or `AppCoordinator` instead of this class; its initializer is
+/// internal on purpose.
+///
+@MainActor
+open class CoordinatorNode: NSResponder {
+    public private(set) weak var parent: (any Coordinating)?
+
+    public private(set) var children: [any Coordinating] = []
+
+    /// A debugging label. Children are compared by identity, never by this label.
+    public var identifier: String {
+        String(describing: type(of: self))
+    }
+
+    // See section 2.
+    open var isRemovableFromParent: Bool { false }
+
+    // See section 3.
+    private var completedRouteObservers: [(identifier: Int, observer: @MainActor (any Routable) -&gt; Void)] = []
+    private var nextCompletedRouteObserverIdentifier = 0
+
+    init() {
+        super.init()
+    }
+
+    @available(*, unavailable)
+    public required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    public func addChild(_ coordinator: any Coordinating)
+    public func removeChild(_ coordinator: any Coordinating)
+    public func removeAllChildren&lt;CoordinatorType&gt;(of type: CoordinatorType.Type)
+    public func removeAllChildren()
+    public func removeFromParent()
+
+    /// Removes every child whose `isRemovableFromParent` is `true`.
+    public func removeChildrenIfNeeded()
+
+    @available(*, deprecated, message: "The coordinator tree sets the parent itself. Call addChild(_:) on the parent instead.")
+    public func registerParent(_ coordinator: any Coordinating)
+
+    @available(*, deprecated, message: "The coordinator tree clears the parent itself. Call removeChild(_:) or removeFromParent() instead.")
+    public func unregisterParent()
+
+    /// Clears the subtree of a coordinator that has just left `children`, then its
+    /// parent. Every removal path funnels through here.
+    private func detach(_ coordinator: any Coordinating) {
+        coordinator.removeAllChildren()
+        coordinator.parent = nil
+    }
+}</code></pre>
+      <ul>
+        <li><code>addChild</code> 保留现在的语义：按 <code>===</code> 查重，追加，再把子节点的 <code>parent</code> 设为 <code>self as? any Coordinating</code>。<code>CoordinatorNode</code> 自身不是 <code>Coordinating</code>，但它唯一的直接子类 <code>Coordinator</code> 是，所以这个转换在库内总能成功；转换失败时 <code>assertionFailure</code>，不静默。</li>
+        <li><code>parent</code> 与 <code>children</code> 的公开类型保持 <code>any Coordinating</code>，调用方无需改动。<code>private(set)</code> 的 setter 在同一个类型声明里，对其他实例同样可写，所以 <code>detach</code> 不需要任何协议要求。</li>
+        <li>废弃的 <code>registerParent(_:)</code> / <code>unregisterParent()</code> 照旧写 <code>parent</code>，只是不再被库调用。</li>
+        <li><code>removeAllChild</code> / <code>removeAllChild(with:)</code> / <code>identifer</code> 这几个旧拼写的废弃转发保留在 <code>Coordinating</code> 扩展里不动。</li>
+      </ul>
+      <p><code>Coordinating</code> 变为：</p>
+<pre><code>@MainActor
+public protocol Coordinating&lt;Route, Transition&gt;: CoordinatorNode, Router {
+    associatedtype Transition: TransitionProtocol
+
+    func prepareTransition(for route: Route) -&gt; Transition
+
+    func performTransition(_ transition: Transition, with options: TransitionOptions, completion: PresentationHandler?)
+
+    ///
+    /// Called after a route's transition has finished. Override to react to it;
+    /// calling `super` is not required — observers of `completedRoutes()` are told
+    /// either way.
+    ///
+    func completeTransition(for route: Route)
+}
+
+extension Coordinating {
+    /// Reports a finished route: the subclass hook first, then every observer.
+    func finishTransition(for route: Route) {
+        completeTransition(for: route)
+        reportCompletedRoute(route)
+    }
+}</code></pre>
+    </div>
+  </details>
+
+  <details>
+    <summary>2. <code>isRemovableFromParent</code></summary>
+    <div class="details-body">
+<pre><code>extension CoordinatorNode {
+    ///
+    /// Whether the parent may drop this coordinator when it prunes its children.
+    ///
+    /// The parent prunes after each of its transitions, and a scene coordinator also
+    /// detaches itself when its root window closes. Pruning releases the coordinator
+    /// unless something else retains it.
+    ///
+    /// The default is `false`: a coordinator that shows nothing stays until it is
+    /// removed explicitly. `ViewCoordinator` returns `true` once its root view
+    /// controller is neither presented, presenting, a child, nor in a window.
+    /// `SceneCoordinator` returns `true` once its root window is neither visible,
+    /// miniaturized, nor attached as a sheet.
+    ///
+    /// Override to keep a coordinator whose content is off screen on purpose — a
+    /// window hidden for reuse, a document window waiting for its document to approve
+    /// closing — and return `super.isRemovableFromParent` otherwise. The override must
+    /// have no side effects: never load a view or a window to answer.
+    ///
+    open var isRemovableFromParent: Bool   // declared in the class body; shown here for its documentation
+}</code></pre>
+<pre><code>// ViewCoordinator
+open override var isRemovableFromParent: Bool {
+    !rootViewController.isInViewHierarchy
+}
+
+// SceneCoordinator
+open override var isRemovableFromParent: Bool {
+    #if StateRestoration
+    // A restored scene's window is not on screen until AppKit orders it in, which
+    // happens after restoration; pruning it before then would release it.
+    if isAwaitingRestorationCompletion {
+        return false
+    }
+    #endif
+    // Reading `window` would load it; a window that was never loaded was never shown.
+    guard let rootWindow = rootWindowController.windowIfLoaded else { return true }
+    return !rootWindow.isInWindowHierarchy
+}</code></pre>
+      <ul>
+        <li><code>removeChildrenIfNeeded()</code> 对每个子节点读 <code>isRemovableFromParent</code>，属性是 <code>open</code> 的，经类的 vtable 分派，子类覆盖必然生效。</li>
+        <li><code>rootWindowWillClose()</code> 推迟一轮后改为 <code>if parent != nil, isRemovableFromParent { removeFromParent() }</code>。与现在的差别有两点：子类覆盖为 <code>false</code> 时关窗也不再摘除（这正是覆盖的用意）；状态恢复期间关窗也不摘除，而那时窗口还没上屏，用户关不到它。</li>
+        <li>原先挂在 <code>NSViewController</code> / <code>NSWindowController</code> 上的 <code>canBeRemovedAsChild()</code> 分支（视图控制器本身总可移除）只在协调器上被调用，删除后没有调用方受影响。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>3. 完成通知</summary>
+    <div class="details-body">
+      <p><code>CoordinatorNode</code> 内部：</p>
+<pre><code>extension CoordinatorNode {
+    /// Tells every completed-route observer about `route`. Not overridable, so no
+    /// subclass can cut observers off.
+    func reportCompletedRoute(_ route: any Routable) {
+        for (_, observer) in completedRouteObservers {
+            observer(route)
+        }
+    }
+
+    func addCompletedRouteObserver(_ observer: @escaping @MainActor (any Routable) -&gt; Void) -&gt; Int
+    func removeCompletedRouteObserver(withIdentifier identifier: Int)
+}</code></pre>
+      <p><code>Coordinator</code> 对外：</p>
+<pre><code>extension Coordinator {
+    ///
+    /// Returns an asynchronous sequence of the routes this coordinator finishes from
+    /// now on, in the order their transitions complete.
+    ///
+    /// A route is reported after `completeTransition(for:)` runs, whether or not an
+    /// override of it calls `super`. Each call returns an independent sequence; the
+    /// coordinator stops feeding it once the consuming task ends or is cancelled.
+    /// The initial route passed to `init(initialRoute:)` finishes before any caller
+    /// can subscribe, so it never appears here.
+    ///
+    public func completedRoutes() -&gt; AsyncStream&lt;Route&gt; {
+        AsyncStream { continuation in
+            let observerIdentifier = addCompletedRouteObserver { route in
+                continuation.yield(route)
+            }
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in
+                    self?.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
+                }
+            }
+        }
+    }
+
+    /// Registers a closure called with every finished route. For RxCocoaCoordinator.
+    package func addCompletedRouteObserver(_ observer: @escaping @MainActor (Route) -&gt; Void) -&gt; Int {
+        addCompletedRouteObserver { (route: any Routable) in
+            // Only this coordinator reports routes to its own observers, and it only
+            // ever reports its own `Route`.
+            observer(route as! Route)
+        }
+    }
+
+    package func removeCompletedRouteObserver(withIdentifier identifier: Int)
+}</code></pre>
+      <ul>
+        <li><code>AsyncStream</code> 用默认的无界缓冲：路由完成的频率由用户操作决定，量很小。</li>
+        <li><code>completeTransition(for:)</code> 的默认实现置为空。三个报告完成的地方改调 <code>finishTransition(for:)</code>：<code>performRoute</code> 的完成回调（先调调用方 completion，再 <code>finishTransition</code>，与现在的顺序一致）、<code>init(initialRoute:)</code>、<code>Transition.route(_:on:)</code>。<code>Transition.route</code> 的 <code>coordinator</code> 是 <code>RoutedCoordinator: Coordinating</code>，因为有了父类约束，可以直接调用 internal 的 <code>finishTransition</code>，不需要类型转换。</li>
+        <li>RxCocoaCoordinator 的 relay 改为在首次访问时调用 <code>addCompletedRouteObserver { relay.accept($0) }</code>，关联对象的存法不变；关联提案再负责改名与 <code>Binder</code>。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>4. <code>Transition.Context</code></summary>
+    <div class="details-body">
+<pre><code>extension Transition {
+    ///
+    /// What a transition works with when it is performed.
+    ///
+    @MainActor
+    public struct Context {
+        /// The window controller of the coordinator performing the transition, or
+        /// `nil` for coordinators without one.
+        public let windowController: WindowController?
+
+        /// The options the route was triggered with.
+        public let options: TransitionOptions
+
+        /// The view controller the coordinator passed in, before any fallback.
+        let providedViewController: ViewController?
+
+        ///
+        /// The view controller the transition targets: the one the coordinator passed
+        /// in, otherwise the window controller's current content view controller.
+        ///
+        /// Read it when it is needed rather than up front: in a `.multiple` chain an
+        /// earlier step, such as `.show(_:)`, may install the content view controller
+        /// that a later step targets.
+        ///
+        public var viewController: ViewController? {
+            providedViewController
+                ?? ((windowController as? NSWindowController)?.contentViewController as? ViewController)
+        }
+    }
+
+    ///
+    /// Creates a transition from a closure that performs it.
+    ///
+    /// - Parameters:
+    ///   - presentables: What the transition shows. Coordinators among them become
+    ///     children of the performing coordinator.
+    ///   - perform: Performs the transition. Call `completion` exactly once on every
+    ///     path, early returns included; a `.multiple` chain stalls on a dropped
+    ///     completion.
+    ///
+    public init(
+        presentables: [any Presentable],
+        perform: @escaping @MainActor (_ context: Context, _ completion: @escaping () -&gt; Void) -&gt; Void
+    )
+
+    @available(*, deprecated, message: "Use init(presentables:perform:) with a closure that takes a Context and a completion.")
+    public typealias PerformClosure = @MainActor (
+        _ windowController: WindowController?,
+        _ viewController: ViewController?,
+        _ options: TransitionOptions,
+        _ completion: PresentationHandler?
+    ) -&gt; Void
+
+    @available(*, deprecated, message: "Use init(presentables:perform:) with a closure that takes a Context and a completion.")
+    public init(presentables: [any Presentable], perform: @escaping PerformClosure) {
+        self.init(presentables: presentables) { context, completion in
+            perform(context.windowController, context.providedViewController, context.options, completion)
+        }
+    }
+}</code></pre>
+      <ul>
+        <li>两个 init 的参数标签相同、闭包参数个数不同，尾随闭包按个数就能区分；旧闭包仍收到未回退的视图控制器，与现在完全一致。</li>
+        <li><code>perform(on:in:with:completion:)</code>（<code>TransitionProtocol</code> 的要求）签名不变：照旧建 <code>CompletionGuard</code>，再用传入的两个控制器和 options 构造 <code>Context</code>，以 <code>{ completionGuard.fulfill() }</code> 作为非可选 completion 调用闭包。</li>
+        <li><code>.multiple</code> 与 <code>transition(to:in:)</code> 的回退分支向下一段传 <code>context.windowController</code> 与 <code>context.providedViewController</code>（未回退的原值），保证后续每一段仍在自己执行时才回退。</li>
+        <li>改写后的工厂示例：</li>
+      </ul>
+<pre><code>public static func present(_ presentable: any ViewPresentable, mode: NSViewController.PresentationMode) -&gt; Self {
+    Self(presentables: [presentable]) { context, completion in
+        guard let presentingViewController = context.viewController else {
+            logger.warning("present transition performed without a view controller context.")
+            completion()
+            return
+        }
+        presentingViewController.present(onRoot: false, presentable.viewController, mode: mode, options: context.options) {
+            presentable.notifyPresented(from: presentingViewController)
+            completion()
+        }
+    }
+}</code></pre>
+    </div>
+  </details>
+
+  <details>
+    <summary>5. <code>Router</code></summary>
+    <div class="details-body">
+<pre><code>@MainActor
+public protocol Router&lt;Route&gt;: AnyObject {
+    associatedtype Route: Routable
+
+    ///
+    /// Triggers `route`: prepares its transition and performs it.
+    ///
+    /// - Parameters:
+    ///   - route: The route to trigger.
+    ///   - options: How to perform the transition, for example whether to animate it.
+    ///   - completion: Called once the transition has finished, animations included.
+    ///
+    func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?)
+
+    @available(*, deprecated, renamed: "trigger(_:with:completion:)")
+    func contextTrigger(_ route: Route, with options: TransitionOptions, completion: ContextPresentationHandler?)
+}
+
+extension Router {
+    ///
+    /// Keeps a conformer written before `trigger(_:with:completion:)` became the
+    /// requirement working, by forwarding to its `contextTrigger(_:with:completion:)`.
+    ///
+    /// - Important: A conformer must implement `trigger(_:with:completion:)` or
+    ///   `contextTrigger(_:with:completion:)`. The two defaults forward to each other,
+    ///   so a conformer implementing neither recurses until the stack overflows.
+    ///
+    @available(*, deprecated, message: "Implement trigger(_:with:completion:) instead of contextTrigger(_:with:completion:).")
+    public func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?) {
+        contextTrigger(route, with: options) { _ in completion?() }
+    }
+
+    /// Satisfies the legacy requirement for conformers that implement only
+    /// `trigger(_:with:completion:)`. The context reports no presentables.
+    public func contextTrigger(_ route: Route, with options: TransitionOptions, completion: ContextPresentationHandler?) {
+        trigger(route, with: options) { completion?(EmptyTransitionContext()) }
+    }
+
+    public func trigger(_ route: Route, with options: TransitionOptions) {
+        trigger(route, with: options, completion: nil)
+    }
+
+    public func trigger(_ route: Route, completion: PresentationHandler? = nil) {
+        trigger(route, with: .default, completion: completion)
+    }
+
+    ///
+    /// Triggers `route` and returns once its transition has finished, animations
+    /// included.
+    ///
+    /// A blocking modal transition (`runModal`) returns only after the modal loop
+    /// ends. If a custom router never calls its completion, this never returns.
+    ///
+    public func triggerAndWait(_ route: Route, with options: TransitionOptions = .default) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation&lt;Void, Never&gt;) in
+            var hasResumed = false
+            trigger(route, with: options) {
+                // A custom router is not wrapped in CompletionGuard and might call
+                // its completion twice; a continuation must resume exactly once.
+                guard !hasResumed else { return }
+                hasResumed = true
+                continuation.resume()
+            }
+        }
+    }
+}</code></pre>
+      <p><code>Coordinator</code>：</p>
+<pre><code>open func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?) {
+    performRoute(route, with: options) { _ in completion?() }
+}
+
+@available(*, deprecated, renamed: "trigger(_:with:completion:)")
+open func contextTrigger(_ route: Route, with options: TransitionOptions = .default, completion: ContextPresentationHandler? = nil) {
+    performRoute(route, with: options, completion: completion)
+}
+
+private func performRoute(_ route: Route, with options: TransitionOptions, completion: ContextPresentationHandler?) {
+    let transition = prepareTransition(for: route)
+    performTransition(transition, with: options) { [weak self] in
+        guard let self else { return }
+        completion?(transition)
+        finishTransition(for: route)
+    }
+}</code></pre>
+      <ul>
+        <li>废弃的 <code>contextTrigger</code> 保留现在的默认参数，RuntimeViewer 的 <code>contextTrigger(.initial)</code> 照常编译，fix-it 把基名改成 <code>trigger</code> 即可。</li>
+        <li>子类覆盖 <code>contextTrigger</code> 不再能拦截 <code>trigger</code> 的调用；下游没有这样的覆盖。</li>
+        <li><code>RedirectionRouter</code> 同样实现 <code>trigger(_:with:completion:)</code>（转发 <code>parent.trigger(mapToParentRoute(route), ...)</code>），<code>contextTrigger</code> 标废弃并转发 <code>parent.contextTrigger</code>。</li>
+        <li><code>TransitionPerformer</code> 加 <code>@available(*, deprecated, message: "Coordinating declares performTransition(_:with:completion:) itself.")</code>；<code>Coordinator</code> 对它的遵循写成 <code>@available(*, deprecated) extension Coordinator: TransitionPerformer {}</code>，把协调器当 <code>any TransitionPerformer</code> 用的代码照常编译但收到警告。</li>
+        <li><code>TransitionContext</code> 与 <code>ContextPresentationHandler</code> 的文档注释加一句「旧接口，随 <code>contextTrigger</code> 一起移除」；internal 的 <code>EmptyTransitionContext</code> 遵循 <code>TransitionContext</code>，<code>presentables</code> 为空。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+
+  <details>
+    <summary>现状代码</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>剪枝</strong>：<code>Coordinator.removeChildrenIfNeeded()</code>（<code>Coordinator.swift:80</code>）对每个子协调器调 <code>canBeRemovedAsChild()</code>；视图侧判据是 <code>presentingViewController</code> / <code>presentedViewControllers</code> / <code>parent</code> / <code>viewIfLoaded?.window</code>（<code>ViewPresentable.swift:58</code>），窗口侧是 <code>windowIfLoaded</code> 上的 <code>isVisible || isMiniaturized || sheetParent != nil</code>（<code>WindowPresentable.swift:39</code>），两者都不强制加载视图或窗口。纯 <code>Coordinator</code>（既非视图也非窗口）返回 <code>false</code>，永不被剪。状态恢复期间由 <code>SceneRestorationParticipant.isAwaitingRestorationCompletion</code> 挡住（<code>Coordinator.swift:162</code>）。</li>
+        <li><strong>关窗剪枝</strong>：<code>SceneCoordinator</code> 监听所有窗口的 <code>willCloseNotification</code>，按 <code>windowIfLoaded</code> 身份匹配，推迟一轮主线程后调 <code>removeChildrenIfNeeded()</code>，再用窗口侧判据决定是否 <code>removeFromParent()</code>（<code>SceneCoordinator.swift:129</code>）。</li>
+        <li><strong>完成通知</strong>：<code>Coordinator.contextTrigger</code> 在转场完成后先调调用方 completion，再调 <code>completeTransition(for:)</code>（<code>Coordinator.swift:107</code>）；<code>init(initialRoute:)</code> 和 <code>Transition.route(_:on:)</code>（<code>Transition+Init.swift:99</code>）也调 <code>completeTransition(for:)</code>。Rx 用关联对象存一个 <code>PublishRelay</code>，把它串进 <code>didCompleteTransition</code> 闭包。</li>
+        <li><strong>转场执行</strong>：<code>Transition</code> 存一个 <code>PerformClosure</code>，<code>perform(on:in:with:completion:)</code> 用 <code>CompletionGuard</code> 包装 completion 后调用它；<code>.multiple</code> 把原始的 <code>windowController</code> / <code>viewController</code> 逐步传给每一段，惰性回退依赖每段自己调 <code>resolveViewController</code>。</li>
+        <li><strong>树</strong>：<code>addChild</code> 先查重（<code>===</code>），再 <code>registerParent</code>；所有摘除路径汇入私有的 <code>detach(_:)</code>：先清子树，再 <code>unregisterParent()</code>（<code>Coordinator.swift:97</code>）。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>下游用法（2026-12-03 在本机 grep CodeOrganizer、StarLight、NeteaseCloudMusicUploader、RuntimeViewer、UXKitCoordinator）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>API</th><th>用量</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>自定义 <code>Coordinating</code> 遵循者</td><td class="numeric">0</td><td>加父类约束不影响任何下游</td></tr>
+          <tr><td><code>registerParent</code> / <code>unregisterParent</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td>自定义 <code>Router</code> 遵循者</td><td class="numeric">2</td><td>都在 RuntimeViewer，都只实现 <code>contextTrigger</code></td></tr>
+          <tr><td><code>contextTrigger(...)</code> 调用</td><td class="numeric">30+</td><td>全在 RuntimeViewer，都在具体的协调器子类上调用</td></tr>
+          <tr><td><code>completeTransition(for:)</code> 覆盖</td><td class="numeric">10</td><td>只有 1 处调 <code>super</code></td></tr>
+          <tr><td><code>rx.didCompleteTransition()</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td><code>Transition(presentables:perform:)</code> 四参数闭包</td><td class="numeric">5</td><td>都在 UXKitCoordinator</td></tr>
+          <tr><td><code>TransitionContext</code> 遵循</td><td class="numeric">1</td><td>RuntimeViewer 的 <code>EmptyRouteTransitionContext</code></td></tr>
+          <tr><td><code>TransitionPerformer</code></td><td class="numeric">0</td><td></td></tr>
+          <tr><td>自己遵循 <code>ViewPresentable</code> / <code>WindowPresentable</code> 的协调器子类</td><td class="numeric">0</td><td>剪枝判断改为覆盖后不受影响</td></tr>
+          <tr><td><code>Task { }</code> 里调用 <code>trigger</code></td><td class="numeric">≥ 5</td><td>StarLight、NeteaseCloudMusicUploader、RuntimeViewer</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>另：UXKitCoordinator 的 <code>NavigationTransition.swift:26</code> 直接调用 <code>presentable.presented(from:)</code>，而 <code>ViewPresentable</code> 早已没有这个成员（见 <code>docs/PresentationCallbackDispatch.md</code>），它对当前 <code>main</code> 已经编不过，与本提案无关。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Swift 编译器的相关规则（本机 <code>/Volumes/SwiftProjects/swift-project/swift</code>）</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>async 上下文优先选 async 重载，漏写 <code>await</code> 是错误而非警告。</strong> <code>test/Constraints/async.swift</code> 的 <code>testOverloadedAsync()</code>：同步与异步同名重载并存时，在 async 函数里写 <code>let _ = overloaded()</code> 报 <code>expression is 'async' but is not marked with 'await'</code>。</li>
+        <li><strong><code>@_disfavoredOverload</code> 压不住这条规则。</strong> <code>include/swift/Sema/Score.h</code> 里 <code>SK_SyncInAsync</code> 排在 <code>SK_DisfavoredOverload</code> 之前，优先级更高。</li>
+        <li><strong>open 类的父类必须是 open。</strong> <code>include/swift/AST/DiagnosticsSema.def</code> 的 <code>superclass_not_open</code>（「superclass %0 of open class must be open」），测试见 <code>test/attr/open.swift:45</code>。所以 <code>CoordinatorNode</code> 只能是 <code>open</code>，阻止外部直接继承要靠 internal 的初始化方法。</li>
+        <li><strong>被标废弃的默认实现被拿来满足协议要求时，编译器在遵循处警告。</strong> <code>DiagnosticsSema.def</code> 的 <code>witness_deprecated</code>（「deprecated default implementation is used to satisfy %kind0 required by protocol %1」），实现在 <code>lib/Sema/TypeCheckProtocol.cpp</code> 的 <code>CheckKind::DefaultWitnessDeprecated</code>。这正好用来提醒只实现了 <code>contextTrigger</code> 的旧遵循者。</li>
+        <li><strong>遵循关系本身可以标废弃。</strong> <code>DiagnosticsSema.def</code> 有 <code>conformance_availability_deprecated</code>，用于 <code>@available(*, deprecated) extension Foo: Bar {}</code>。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>被证伪或放弃的假设</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>「<code>trigger</code> 的四个重载能合成一个带默认参数的方法」</strong>：协议要求不能带默认参数，而扩展里再写一个同签名带默认值的方法就是默认实现本身，无法同时承担两种角色。能做到的是删掉与 <code>trigger(_:completion:)</code> 重叠的 <code>trigger(_:)</code>，从四个减到三个。</li>
+        <li><strong>「同名的 <code>async trigger</code> 不会影响旧代码」</strong>：上面的编译器规则证伪了它，下游至少 5 处会编译失败。</li>
+        <li><strong>「<code>TransitionContext</code> 能和 <code>contextTrigger</code> 一起在本轮标废弃」</strong>：<code>contextTrigger</code> 需要一个<strong>不废弃</strong>的默认实现（供只实现新要求的遵循者使用），它的签名必须引用 <code>ContextPresentationHandler</code>，而后者引用 <code>TransitionContext</code>；任何一个被标废弃，库自己的构建就会出现废弃警告。所以这两个类型本轮只在文档注释里标为旧接口，等移除 <code>contextTrigger</code> 要求时一并删除。</li>
+        <li><strong>「<code>CoordinatorNode</code> 可以是 <code>public</code> 而非 <code>open</code>」</strong>：见上面的 <code>superclass_not_open</code>。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>尚未验证（推测）</summary>
+    <div class="details-body">
+      <p>以下几点由编译器源码推断，落地步骤里各有一个检查点：</p>
+      <ul>
+        <li>把 <code>Router</code> 扩展里的默认 <code>trigger(_:with:completion:)</code> 标为 <code>deprecated</code> 后，只有依赖它的遵循者收到警告，库自己与只实现新要求的遵循者不受影响；在已废弃的默认实现体内调用已废弃的 <code>contextTrigger</code> 要求不再产生警告。（第 5 步）</li>
+        <li><code>@available(*, deprecated) extension Coordinator: TransitionPerformer {}</code> 在库内不产生警告。（第 5 步）</li>
+        <li><code>open class CoordinatorNode</code> 只提供 internal 的 <code>init()</code>，并把 <code>init?(coder:)</code> 标为 <code>unavailable</code>，外部模块就无法直接继承它；<code>Coordinating</code> 加父类约束后，<code>any Coordinating&lt;Route, Transition&gt;</code> 在 Swift 5 语言模式下照常可用。（第 1 步）</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <details>
+    <summary>8 个被放弃的方案</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>把转场闭包改成 <code>async</code></strong>：完成纪律由语言保证，<code>CompletionGuard</code> 可以删掉。但从同步代码进入 async 闭包必须经过 <code>Task</code>，每次转场至少晚一轮主线程：初始路由不再在 <code>init</code> 里同步执行，sheet 不再立即完成，现有测试和 <code>CLAUDE.md</code> 的时序不变量都要重写。用户选择保留同步时序。</li>
+        <li><strong>保持 <code>Coordinating</code> 开放，只把 <code>registerParent</code> / <code>unregisterParent</code> 标废弃</strong>：自定义遵循者仍可存在，但「摘除时必须清掉 parent」继续靠约定。下游没有自定义遵循者，用户选择由类型保证。</li>
+        <li><strong>摘除判断只在库内覆盖（internal）</strong>：公开 API 不增加，但为复用而隐藏的窗口、文档窗口这类场景仍然只能整个关掉关窗剪枝。用户选择开放为 <code>open</code>。</li>
+        <li><strong><code>async</code> 版沿用 <code>trigger</code> 这个名字</strong>：符合 Apple 的惯例（例如 <code>NSWorkspace.open</code> 的 async 版），但 async 上下文会优先选中它，下游 <code>Task { }</code> 里的现有调用直接编译失败；<code>@_disfavoredOverload</code> 也无效（见前期调研）。用户选择 <code>triggerAndWait</code>。</li>
+        <li><strong>直接删掉 <code>contextTrigger</code> 要求，不做互相转发</strong>：实现最简单，但 RuntimeViewer 的两个遵循者立刻编译失败，违背「旧 API 保留一个版本」的决定。</li>
+        <li><strong>把 <code>trigger</code> 的便捷重载合成一个带默认参数的方法</strong>：协议要求不能带默认参数，做不到（见被证伪的假设）。</li>
+        <li><strong><code>CoordinatorNode</code> 的 <code>children</code> 改为 <code>[CoordinatorNode]</code></strong>：类型更精确，但改变了公开属性的类型，所有读 <code>children</code> 的代码都要改，收益只是少一次存在类型包装。</li>
+        <li><strong><code>completedRoutes</code> 做成属性</strong>：每次读取都会注册一个新的观察者，属性读取带副作用不合适；与 <code>NotificationCenter.notifications(named:)</code> 一样用方法。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+
+  <details>
+    <summary>源码兼容性（source compatibility）：有破坏，但都落在下游未使用的写法上</summary>
+    <div class="details-body">
+      <p><strong>有破坏，但都落在下游未使用的写法上</strong>；下游实际用到的写法都只收到废弃警告。</p>
+      <p>真正的破坏（下游用量均为 0）：</p>
+      <ul>
+        <li>不继承 <code>Coordinator</code> 而直接遵循 <code>Coordinating</code> 的自定义类型无法再编译。</li>
+        <li>自己遵循 <code>ViewPresentable</code> / <code>WindowPresentable</code>、却不继承 <code>ViewCoordinator</code> / <code>SceneCoordinator</code> 的协调器子类不再被自动剪枝，需要覆盖 <code>isRemovableFromParent</code>。</li>
+        <li>覆盖 <code>contextTrigger</code> 的子类不再拦截 <code>trigger</code> 的调用。</li>
+        <li>把 <code>router.trigger</code> 当作未调用的函数引用（不加括号）时，删除 <code>trigger(_:)</code> 会改变它解析到的重载。</li>
+      </ul>
+      <p>只有废弃警告（附 fix-it 或迁移说明）：</p>
+<pre><code>// Custom transition — before
+Transition(presentables: [presentable]) { windowController, viewController, options, completion in
+    // ...
+    completion?()
+}
+// after
+Transition(presentables: [presentable]) { context, completion in
+    // context.windowController, context.viewController, context.options
+    completion()
+}
+
+// Custom router — before
+func contextTrigger(_ route: SelectionRoute, with options: TransitionOptions, completion: ContextPresentationHandler?) {
+    // ...
+    completion?(EmptyRouteTransitionContext.shared)
+}
+// after
+func trigger(_ route: SelectionRoute, with options: TransitionOptions, completion: PresentationHandler?) {
+    // ...
+    completion?()
+}
+
+// Triggering from inside a coordinator — before
+contextTrigger(.initial)
+// after
+trigger(.initial)</code></pre>
+      <p><code>registerParent</code> / <code>unregisterParent</code>、<code>TransitionPerformer</code> 的使用处同样只有警告。行为变化只有一处：<code>completeTransition(for:)</code> 的覆盖不调 <code>super</code> 时，Rx 的完成流现在也会收到事件（以前收不到）。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>ABI 兼容性（条件项）：不适用</summary>
+    <div class="details-body">
+      <p>不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>下游影响</summary>
+    <div class="details-body">
+      <ul>
+        <li>本仓库：<code>RxCocoaCoordinator</code> 改为经观察者注册接收完成事件；<code>CocoaCoordinatorTests</code> 随各步更新。</li>
+        <li>RuntimeViewer：30 多处 <code>contextTrigger(...)</code> 调用和 2 个只实现 <code>contextTrigger</code> 的路由器收到废弃警告，均可按上面的对照改写。</li>
+        <li>UXKitCoordinator：5 个四参数闭包的工厂收到废弃警告。它对当前 <code>main</code> 本就编不过（<code>presented(from:)</code>），需要单独修。</li>
+        <li>CodeOrganizer、StarLight、NeteaseCloudMusicUploader：<code>completeTransition(for:)</code> 的覆盖照常生效；<code>Task { }</code> 里的 <code>trigger</code> 调用不受影响，因为 async 版另起了名字。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>文档与示例</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>README.md</code>：Usage 示例改用 <code>trigger</code>；Lifecycle guarantees 补 <code>isRemovableFromParent</code>；新增 <code>triggerAndWait</code> 与 <code>completedRoutes()</code> 的示例；自定义转场改用新闭包写法；Reactive Extensions 一节说明完成流不再依赖 <code>super</code>。</li>
+        <li><code>CLAUDE.md</code>：架构一节新增 <code>CoordinatorNode</code>，改写 <code>Coordinating</code>、<code>Router</code>、<code>TransitionPerformer</code>；Key Invariants 的 Child lifecycle、Window-close pruning、Child detachment、Completion discipline、State restoration 几条改用新名字与新入口。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="evolution">
+  <h2>API 演进与废弃策略</h2>
+  <ul>
+    <li>被替代的 API 一律保留一个版本并标 <code>@available(*, deprecated, ...)</code>：<code>registerParent(_:)</code>、<code>unregisterParent()</code>、<code>Transition.PerformClosure</code> 与对应 init、<code>Router.contextTrigger</code> 要求及 <code>Coordinator</code> / <code>RedirectionRouter</code> 上的实现、<code>TransitionPerformer</code>。能用 <code>renamed:</code> 的都用 <code>renamed:</code>，让 Xcode 给出 fix-it。</li>
+    <li>这些 API 在 0.6.0 标废弃，0.7.0 删除；<code>TransitionContext</code> 与 <code>ContextPresentationHandler</code> 在 0.7.0 随 <code>contextTrigger</code> 要求一起删除。</li>
+    <li>库仍在 0.x，按 semver 次版本号即可承载这些变化，不需要跳到 1.0。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>每一步都要在两种配置下构建并测试通过：普通配置与 <code>--traits StateRestoration</code>。</p>
+  <ol>
+    <li><strong>新增 <code>CoordinatorNode</code>，树迁入基类</strong> —— 改动地图里 <code>CoordinatorNode</code>（树部分）、<code>Coordinating</code>（父类约束、删树要求）、<code>Coordinator</code>（改继承）
+      <ul>
+        <li>行为：<code>addChildSetsParentWithoutCallingRegisterParent</code></li>
+        <li>行为：<code>removeChildClearsChildParentAndItsSubtree</code>（现有树测试全部照常通过）</li>
+        <li>行为：<code>deprecatedRegisterParentStillSetsParent</code></li>
+        <li>检查点：在测试目标里确认无法直接继承 <code>CoordinatorNode</code>（写一个不参与构建的说明，或以编译失败的片段记录在决策日志），并确认 <code>any Coordinating&lt;Route, Transition&gt;</code> 照常可用。</li>
+      </ul></li>
+    <li><strong><code>isRemovableFromParent</code> 取代类型判断</strong> —— 改动地图里 <code>isRemovableFromParent</code>、<code>ViewCoordinator</code>、<code>SceneCoordinator</code>、三处 <code>canBeRemovedAsChild()</code> 删除、<code>TestSupport.swift</code>
+      <ul>
+        <li>行为：<code>viewCoordinatorIsRemovableOnceRootViewControllerLeavesHierarchy</code></li>
+        <li>行为：<code>sceneCoordinatorWhoseWindowNeverLoadedIsRemovable</code></li>
+        <li>行为：<code>subclassReturningFalseIsKeptAfterParentTransition</code></li>
+        <li>行为：<code>closingRootWindowKeepsSceneThatOverridesRemovability</code></li>
+        <li>行为：<code>restoredSceneIsKeptUntilRestorationFinishes</code>（现有状态恢复测试照常通过）</li>
+      </ul></li>
+    <li><strong>完成通知与钩子分离</strong> —— 改动地图里观察者表、<code>finishTransition(for:)</code>、<code>completedRoutes()</code>、<code>Transition.route(_:on:)</code>、<code>Router+Rx.swift</code>
+      <ul>
+        <li>行为：<code>completeTransitionOverrideWithoutSuperStillReportsCompletedRoute</code></li>
+        <li>行为：<code>completedRoutesYieldsRoutesInCompletionOrder</code></li>
+        <li>行为：<code>completedRoutesStopsReceivingAfterConsumerTaskIsCancelled</code></li>
+        <li>行为：<code>routeTransitionReportsCompletionOnRoutedCoordinator</code></li>
+        <li>行为：<code>initialRouteReachesCompleteTransitionHook</code></li>
+        <li>RxCocoaCoordinator 没有测试目标，以构建通过为准。</li>
+      </ul></li>
+    <li><strong><code>Transition.Context</code></strong> —— 改动地图里 <code>Transition.swift</code> 与全部 <code>Transition+*.swift</code>
+      <ul>
+        <li>行为：<code>contextViewControllerFallsBackToContentViewControllerWhenRead</code></li>
+        <li>行为：<code>multipleChainStepSeesContentViewControllerInstalledByEarlierStep</code></li>
+        <li>行为：<code>deprecatedPerformClosureReceivesViewControllerWithoutFallback</code></li>
+        <li>行为：<code>droppedCompletionInContextClosureIsStillReported</code></li>
+        <li>检查点：库的构建零废弃警告。</li>
+      </ul></li>
+    <li><strong><code>Router</code> 以 <code>trigger</code> 为要求</strong> —— 改动地图里 <code>Router</code>、<code>RedirectionRouter</code>、<code>Coordinator</code> 的 <code>trigger</code> / <code>contextTrigger</code>、<code>TransitionPerformer</code>、<code>TransitionContext.swift</code>、<code>TestSupport.swift</code>
+      <ul>
+        <li>行为：<code>coordinatorTriggerRunsTransitionAndCallsCompletion</code></li>
+        <li>行为：<code>routerImplementingOnlyContextTriggerStillTriggers</code></li>
+        <li>行为：<code>routerImplementingOnlyTriggerAnswersContextTriggerWithEmptyContext</code></li>
+        <li>行为：<code>triggerAndWaitReturnsAfterTransitionCompletes</code></li>
+        <li>行为：<code>triggerAndWaitResumesOnceWhenRouterCallsCompletionTwice</code></li>
+        <li>行为：<code>redirectionRouterForwardsTriggerToParentRoute</code></li>
+        <li>检查点：验证「尚未验证」里关于废弃默认实现与废弃遵循的两条推测；库的构建零警告，只实现 <code>contextTrigger</code> 的测试替身在遵循处出现预期的废弃警告。</li>
+      </ul></li>
+    <li><strong>文档</strong> —— 改动地图里 <code>CLAUDE.md</code>、<code>README.md</code>
+      <ul>
+        <li>行为：README 里的每段示例代码都能对照新 API 编译（人工核对）。</li>
+      </ul></li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">收尾时必须判断两件事（判断结果写进决策日志，不允许沉默跳过）</p>
+    <ul>
+      <li><strong>要不要配套专题文章</strong> —— <code>isRemovableFromParent</code> 的覆盖契约（不得有副作用、与关窗剪枝的关系）和 <code>Router</code> 两个要求互相转发的陷阱，是「从签名看不出来」的契约，倾向于写进 README 与 <code>CLAUDE.md</code>，不另立文章；落地时再确认。</li>
+      <li><strong>有没有引入新术语</strong> —— <code>CoordinatorNode</code> 是新类型名，不是术语；项目没有术语表，届时判断是否需要。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>9 条，最近一条：用户批准，开始实现</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-03</td><td>Created as Draft</td><td>架构评审在协调器核心找出五处结构问题；用户决定全部处理，被替换的旧 API 一律保留并标废弃</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>转场闭包保持回调式，改为接收 <code>Context</code></td><td>改成 <code>async</code> 会让每次转场至少晚一轮主线程，打破初始路由同步执行等既有时序；用户选择保留</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>协调器树只接受 <code>Coordinator</code> 子类</td><td>下游没有自定义 <code>Coordinating</code> 遵循者；用户选择由类型保证摘除规则</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>摘除判断开放为 <code>open</code></td><td>为复用而隐藏的窗口、文档窗口需要由 app 决定去留；用户批准</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>async 版命名为 <code>triggerAndWait</code></td><td>同名重载会让 async 上下文里现有的 <code>trigger</code> 调用编译失败（<code>test/Constraints/async.swift</code> 证实），<code>@_disfavoredOverload</code> 无效；用户选择另起名</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td><code>TransitionContext</code> 与 <code>ContextPresentationHandler</code> 本轮不正式标废弃</td><td><code>contextTrigger</code> 的非废弃默认实现必须引用它们，标废弃会让库自身出现警告；改为 0.7.0 随 <code>contextTrigger</code> 要求一起删除</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td><code>trigger</code> 便捷重载从四个减到三个</td><td>协议要求不能带默认参数，无法合成一个方法；只删与 <code>trigger(_:completion:)</code> 重叠的 <code>trigger(_:)</code></td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>关窗剪枝改为遵从 <code>isRemovableFromParent</code></td><td>让子类覆盖在关窗时同样生效，摘除规则只有一个入口</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>用户批准，开始实现</td><td>状态改为 Accepted，在 <code>feature/core-abstraction-consolidation</code> 上实现</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
