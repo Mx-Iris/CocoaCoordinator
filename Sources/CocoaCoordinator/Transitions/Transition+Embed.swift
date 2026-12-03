@@ -17,10 +17,10 @@ extension Transition where ViewController: NSViewController {
     ///     view controllers whose views are direct subviews of the container view.
     ///
     public static func embed(_ presentable: any ViewPresentable, in container: any Container, replacing: Bool = true) -> Self {
-        Self(presentables: [presentable]) { windowController, viewController, _, completion in
-            guard let containerViewController = container.containedViewController ?? resolveViewController(viewController, windowController: windowController) else {
+        Self(presentables: [presentable]) { context, completion in
+            guard let containerViewController = container.containedViewController ?? context.viewController else {
                 logger.warning("embed transition performed without a view controller context.")
-                completion?()
+                completion()
                 return
             }
             let containerView = container.view
@@ -41,7 +41,7 @@ extension Transition where ViewController: NSViewController {
                 embeddedViewController.view.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
             ])
             presentable.notifyPresented(from: containerViewController)
-            completion?()
+            completion()
         }
     }
 
@@ -73,10 +73,10 @@ extension Transition where ViewController: NSViewController {
         in container: any Container,
         options viewTransitionOptions: NSViewController.TransitionOptions = []
     ) -> Self {
-        Self(presentables: [presentable]) { windowController, viewController, options, completion in
-            guard let containerViewController = container.containedViewController ?? resolveViewController(viewController, windowController: windowController) else {
+        Self(presentables: [presentable]) { context, completion in
+            guard let containerViewController = container.containedViewController ?? context.viewController else {
                 logger.warning("transition(to:in:) performed without a view controller context.")
-                completion?()
+                completion()
                 return
             }
             let containerView = container.view
@@ -85,7 +85,7 @@ extension Transition where ViewController: NSViewController {
                   outgoingViewController !== incomingViewController
             else {
                 embed(presentable, in: container)
-                    .perform(on: windowController, in: viewController, with: options, completion: completion)
+                    .perform(in: context, completion: completion)
                 return
             }
 
@@ -103,11 +103,11 @@ extension Transition where ViewController: NSViewController {
             containerViewController.transition(
                 from: outgoingViewController,
                 to: incomingViewController,
-                options: options.animated ? viewTransitionOptions : []
+                options: context.options.animated ? viewTransitionOptions : []
             ) {
                 MainActor.assumeIsolated {
                     outgoingViewController.removeFromParent()
-                    completion?()
+                    completion()
                 }
             }
         }
@@ -115,11 +115,11 @@ extension Transition where ViewController: NSViewController {
 
     /// Removes a previously embedded presentable from its container.
     public static func removeEmbedded(_ presentable: any ViewPresentable) -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             let embeddedViewController = presentable.viewController
             embeddedViewController.viewIfLoaded?.removeFromSuperview()
             embeddedViewController.removeFromParent()
-            completion?()
+            completion()
         }
     }
 }

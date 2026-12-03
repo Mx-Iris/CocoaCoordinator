@@ -694,12 +694,12 @@ trigger(.initial)
    - 行为：`testRouteTransitionReportsCompletionOnTheRoutedCoordinator`
    - 行为：`testInitialRouteReachesTheCompleteTransitionHook`；原 `testInitialRouteCompletesAfterTransitionCompletion` 改用观察者注册
    - RxCocoaCoordinator 没有测试目标，以整个包构建通过为准。
-4. **`Transition.Context`** —— 改动地图里 `Transition.swift` 与全部 `Transition+*.swift`
-   - 行为：`contextViewControllerFallsBackToContentViewControllerWhenRead`
-   - 行为：`multipleChainStepSeesContentViewControllerInstalledByEarlierStep`
-   - 行为：`deprecatedPerformClosureReceivesViewControllerWithoutFallback`
-   - 行为：`droppedCompletionInContextClosureIsStillReported`
-   - 检查点：库的构建零废弃警告。
+4. **`Transition.Context`**（已完成）—— 改动地图里 `Transition.swift` 与全部 `Transition+*.swift`
+   - 行为：`testContextViewControllerFallsBackToTheWindowControllersContent`
+   - 行为：`testMultipleChainStepSeesTheContentViewControllerAnEarlierStepInstalled`
+   - 行为：`testDeprecatedPerformClosureReceivesTheViewControllerWithoutFallback`
+   - 行为：`testCompletionGuardReportsDroppedCompletion` 与 `testCompletionGuardReportsDoubleCall` 改用新闭包后照常通过
+   - 检查点：库的构建零废弃警告（已确认，两种配置都是）。
 5. **`Router` 以 `trigger` 为要求** —— 改动地图里 `Router`、`RedirectionRouter`、`Coordinator` 的 `trigger` / `contextTrigger`、`TransitionPerformer`、`TransitionContext.swift`、`TestSupport.swift`
    - 行为：`coordinatorTriggerRunsTransitionAndCallsCompletion`
    - 行为：`routerImplementingOnlyContextTriggerStillTriggers`
@@ -735,3 +735,4 @@ trigger(.initial)
 | 2026-12-03 | 记录基线上已有的失败 | `testGlobalPopoverShowsAndCloses` 在 `main` 上两种配置都稳定失败（关闭后 popover 内容视图 2 秒内仍挂在窗口上），与本提案无关，不在这条分支上修 |
 | 2026-12-03 | 「窗口从未加载」的测试改用基于 nib 名的窗口控制器 | 实测不带 nib 创建的 `NSWindowController(window: nil)` 一开始就报告 `isWindowLoaded == true`，没法证明判断过程不加载窗口；改用 `NSWindowController(windowNibName:)`（nib 不存在，也从未读取 `window`） |
 | 2026-12-03 | 观察者的增删拆成两层，`completedRoutes()` 用 `AsyncStream.makeStream` | `CoordinatorNode` 存类型擦除的观察者（`addCompletedRouteObserver(erasingRouteType:)`、`package` 的 `removeCompletedRouteObserver(withIdentifier:)`），`Coordinator` 提供按 `Route` 类型的 `package` 注册方法，两者用不同标签避免重载歧义。第 3 步计划里的「消费任务取消后不再接收」从外部观察不到（只体现在观察者表里），改为测试「移除观察者后不再被调用」 |
+| 2026-12-03 | `.multiple` 与回退分支经 internal 的 `perform(in:completion:)` 传递上下文 | 它把 `Context` 里未回退的视图控制器原样交给下一段，比在每处展开三个字段更不容易写错；`presentables` 也由私有存储加计算属性改为 `public let` |

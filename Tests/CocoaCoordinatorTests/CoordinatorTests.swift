@@ -12,8 +12,8 @@ final class CoordinatorTests: XCTestCase {
         let childCoordinator = TestViewCoordinator()
         parentRootViewController.addChild(childCoordinator.rootViewController)
 
-        let embedTransition = BasicViewTransition(presentables: [childCoordinator]) { _, _, _, completion in
-            completion?()
+        let embedTransition = BasicViewTransition(presentables: [childCoordinator]) { _, completion in
+            completion()
         }
         parentCoordinator.performTransition(embedTransition)
         XCTAssertEqual(parentCoordinator.children.count, 1)
@@ -152,12 +152,77 @@ final class CoordinatorTests: XCTestCase {
 
     // MARK: Completion discipline
 
+    // MARK: Transition context
+
+    func testContextViewControllerFallsBackToTheWindowControllersContent() {
+        let contentViewController = TestViewController()
+        let window = NSWindow(contentViewController: contentViewController)
+        window.isReleasedWhenClosed = false
+        let windowController = NSWindowController(window: window)
+
+        var targetedViewController: NSViewController?
+        let capturingTransition = BasicSceneTransition(presentables: []) { context, completion in
+            targetedViewController = context.viewController
+            completion()
+        }
+        capturingTransition.perform(on: windowController, in: nil, with: .default, completion: nil)
+
+        XCTAssertTrue(targetedViewController === contentViewController)
+    }
+
+    /// The fallback is resolved when read, so a later step of a `.multiple` chain
+    /// targets the content view controller an earlier step installed.
+    func testMultipleChainStepSeesTheContentViewControllerAnEarlierStepInstalled() {
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        let windowController = NSWindowController(window: window)
+        let installedViewController = TestViewController()
+
+        let installingStep = BasicSceneTransition(presentables: []) { context, completion in
+            context.windowController?.contentViewController = installedViewController
+            completion()
+        }
+        var targetedViewController: NSViewController?
+        let capturingStep = BasicSceneTransition(presentables: []) { context, completion in
+            targetedViewController = context.viewController
+            completion()
+        }
+        BasicSceneTransition.multiple(installingStep, capturingStep).perform(on: windowController, in: nil, with: .default, completion: nil)
+
+        XCTAssertTrue(targetedViewController === installedViewController)
+    }
+
+    /// Calls the deprecated initializer on purpose; the deprecation keeps the call from
+    /// warning. Its closure keeps receiving the view controller exactly as passed.
+    @available(*, deprecated)
+    func testDeprecatedPerformClosureReceivesTheViewControllerWithoutFallback() {
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        let windowController = NSWindowController(window: window)
+
+        var receivedViewController: NSViewController?
+        var receivedOptions: TransitionOptions?
+        let legacyTransition = BasicSceneTransition(presentables: []) { _, viewController, options, completion in
+            receivedViewController = viewController
+            receivedOptions = options
+            completion?()
+        }
+        var completed = false
+        legacyTransition.perform(on: windowController, in: nil, with: TransitionOptions(animated: false)) {
+            completed = true
+        }
+
+        XCTAssertNil(receivedViewController)
+        XCTAssertEqual(receivedOptions?.animated, false)
+        XCTAssertTrue(completed)
+    }
+
     func testMultipleChainExecutesInOrderAndCompletesOnce() {
         var executionOrder: [Int] = []
         func step(_ stepIndex: Int) -> BasicViewTransition {
-            BasicViewTransition(presentables: []) { _, _, _, completion in
+            BasicViewTransition(presentables: []) { _, completion in
                 executionOrder.append(stepIndex)
-                completion?()
+                completion()
             }
         }
 
@@ -184,7 +249,7 @@ final class CoordinatorTests: XCTestCase {
         defer { CompletionGuard.violationHandler = originalHandler }
         CompletionGuard.violationHandler = { violation, _ in recordedViolations.append(violation) }
 
-        let droppingTransition = BasicViewTransition(presentables: []) { _, _, _, _ in }
+        let droppingTransition = BasicViewTransition(presentables: []) { _, _ in }
         droppingTransition.perform(on: nil, in: nil, with: .default) {}
 
         XCTAssertEqual(recordedViolations, [.droppedWithoutCalling])
@@ -197,9 +262,9 @@ final class CoordinatorTests: XCTestCase {
         CompletionGuard.violationHandler = { violation, _ in recordedViolations.append(violation) }
 
         var completionCallCount = 0
-        let doubleCallingTransition = BasicViewTransition(presentables: []) { _, _, _, completion in
-            completion?()
-            completion?()
+        let doubleCallingTransition = BasicViewTransition(presentables: []) { _, completion in
+            completion()
+            completion()
         }
         doubleCallingTransition.perform(on: nil, in: nil, with: .default) {
             completionCallCount += 1
@@ -335,7 +400,7 @@ final class CoordinatorTests: XCTestCase {
         let sceneCoordinator = TestSceneCoordinator()
 
         var pendingCompletion: PresentationHandler?
-        let transition = BasicViewTransition(presentables: [sceneCoordinator]) { _, _, _, completion in
+        let transition = BasicViewTransition(presentables: [sceneCoordinator]) { _, completion in
             pendingCompletion = completion
         }
         parentCoordinator.performTransition(transition)

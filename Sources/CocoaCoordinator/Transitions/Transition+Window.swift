@@ -4,62 +4,62 @@ import AppKit
 
 extension Transition where WindowController: NSWindowController {
     public static func show() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            windowController?.showWindow(nil)
-            completion?()
+        Self(presentables: []) { context, completion in
+            context.windowController?.showWindow(nil)
+            completion()
         }
     }
 
     public static func show(_ presentable: any ViewPresentable) -> Self {
-        Self(presentables: [presentable]) { windowController, _, _, completion in
-            guard let windowController else {
-                completion?()
+        Self(presentables: [presentable]) { context, completion in
+            guard let windowController = context.windowController else {
+                completion()
                 return
             }
             windowController.contentViewController = presentable.viewController
             windowController.showWindow(nil)
             presentable.notifyPresented(from: windowController)
-            completion?()
+            completion()
         }
     }
 
     public static func close() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            windowController?.close()
-            completion?()
+        Self(presentables: []) { context, completion in
+            context.windowController?.close()
+            completion()
         }
     }
 
     /// Orders the context window front and makes it key, without the `showWindow`
     /// side effects (no window-controller bookkeeping).
     public static func makeKeyAndOrderFront() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            windowController?.window?.makeKeyAndOrderFront(nil)
-            completion?()
+        Self(presentables: []) { context, completion in
+            context.windowController?.window?.makeKeyAndOrderFront(nil)
+            completion()
         }
     }
 
     /// Orders the context window front without making it key.
     public static func orderFront() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            windowController?.window?.orderFront(nil)
-            completion?()
+        Self(presentables: []) { context, completion in
+            context.windowController?.window?.orderFront(nil)
+            completion()
         }
     }
 
     /// Removes the context window from the screen without closing it.
     public static func orderOut() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            windowController?.window?.orderOut(nil)
-            completion?()
+        Self(presentables: []) { context, completion in
+            context.windowController?.window?.orderOut(nil)
+            completion()
         }
     }
 
     /// Centers the context window on the screen.
     public static func center() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            windowController?.window?.center()
-            completion?()
+        Self(presentables: []) { context, completion in
+            context.windowController?.window?.center()
+            completion()
         }
     }
 
@@ -70,27 +70,27 @@ extension Transition where WindowController: NSWindowController {
     /// not move the reference window); the returned point positions the context window.
     ///
     public static func cascade(from referenceWindowPresentable: any WindowPresentable) -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            if let contextWindow = windowController?.window,
+        Self(presentables: []) { context, completion in
+            if let contextWindow = context.windowController?.window,
                let referenceWindow = referenceWindowPresentable.windowController.windowIfLoaded {
                 let nextTopLeftPoint = referenceWindow.cascadeTopLeft(from: .zero)
                 contextWindow.cascadeTopLeft(from: nextTopLeftPoint)
             }
-            completion?()
+            completion()
         }
     }
 
     /// Adds the presentable's window as a native tab of the context window.
     public static func addTabbedWindow(_ presentable: any WindowPresentable, ordered orderingMode: NSWindow.OrderingMode = .above) -> Self {
-        Self(presentables: [presentable]) { windowController, _, _, completion in
-            guard let hostWindow = windowController?.window, let newWindow = presentable.windowController.window else {
+        Self(presentables: [presentable]) { context, completion in
+            guard let hostWindow = context.windowController?.window, let newWindow = presentable.windowController.window else {
                 logger.warning("addTabbedWindow transition performed without a window context.")
-                completion?()
+                completion()
                 return
             }
             hostWindow.addTabbedWindow(newWindow, ordered: orderingMode)
-            presentable.notifyPresented(from: windowController)
-            completion?()
+            presentable.notifyPresented(from: context.windowController)
+            completion()
         }
     }
 
@@ -102,12 +102,12 @@ extension Transition where WindowController: NSWindowController {
     /// on sheet dismissal and is exposed through `onEnd` instead of gating completion.
     ///
     public static func beginSheet(_ presentable: any WindowPresentable, onEnd sheetEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: [presentable]) { windowController, _, _, completion in
+        Self(presentables: [presentable]) { context, completion in
             // Accessing `window` loads it on purpose: presenting a sheet requires the
             // window to materialize, matching showWindow(_:) semantics.
-            guard let parentWindow = windowController?.window, let sheetWindow = presentable.windowController.window else {
+            guard let parentWindow = context.windowController?.window, let sheetWindow = presentable.windowController.window else {
                 logger.warning("beginSheet transition performed without a window context.")
-                completion?()
+                completion()
                 return
             }
             parentWindow.beginSheet(sheetWindow) { modalResponse in
@@ -115,17 +115,17 @@ extension Transition where WindowController: NSWindowController {
                     sheetEndHandler?(modalResponse)
                 }
             }
-            presentable.notifyPresented(from: windowController)
-            completion?()
+            presentable.notifyPresented(from: context.windowController)
+            completion()
         }
     }
 
     /// Wraps a view-level presentable in a fresh `NSWindow` and presents it as a sheet.
     public static func beginSheet(_ presentable: any ViewPresentable, onEnd sheetEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: [presentable]) { windowController, _, _, completion in
-            guard let parentWindow = windowController?.window else {
+        Self(presentables: [presentable]) { context, completion in
+            guard let parentWindow = context.windowController?.window else {
                 logger.warning("beginSheet transition performed without a window context.")
-                completion?()
+                completion()
                 return
             }
             let sheetWindow = NSWindow(contentViewController: presentable.viewController)
@@ -134,8 +134,8 @@ extension Transition where WindowController: NSWindowController {
                     sheetEndHandler?(modalResponse)
                 }
             }
-            presentable.notifyPresented(from: windowController)
-            completion?()
+            presentable.notifyPresented(from: context.windowController)
+            completion()
         }
     }
 
@@ -145,16 +145,16 @@ extension Transition where WindowController: NSWindowController {
     /// Does nothing if that window is not currently tabbed.
     ///
     public static func selectTabbedWindow(_ presentable: any WindowPresentable) -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             guard let targetWindow = presentable.windowController.windowIfLoaded,
                   let tabGroup = targetWindow.tabGroup
             else {
                 logger.warning("selectTabbedWindow transition performed on a window that is not in a tab group.")
-                completion?()
+                completion()
                 return
             }
             tabGroup.selectedWindow = targetWindow
-            completion?()
+            completion()
         }
     }
 
@@ -164,15 +164,15 @@ extension Transition where WindowController: NSWindowController {
     /// Does nothing if the window is not currently tabbed.
     ///
     public static func removeFromTabGroup() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            guard let contextWindow = windowController?.windowIfLoaded,
+        Self(presentables: []) { context, completion in
+            guard let contextWindow = context.windowController?.windowIfLoaded,
                   let tabGroup = contextWindow.tabGroup
             else {
-                completion?()
+                completion()
                 return
             }
             tabGroup.removeWindow(contextWindow)
-            completion?()
+            completion()
         }
     }
 
@@ -185,10 +185,10 @@ extension Transition where WindowController: NSWindowController {
     /// the flow must not continue until the alert is answered.
     ///
     public static func beginSheet(_ alert: NSAlert, onEnd alertEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            guard let parentWindow = windowController?.window else {
+        Self(presentables: []) { context, completion in
+            guard let parentWindow = context.windowController?.window else {
                 logger.warning("beginSheet(NSAlert) transition performed without a window context.")
-                completion?()
+                completion()
                 return
             }
             alert.beginSheetModal(for: parentWindow) { modalResponse in
@@ -196,7 +196,7 @@ extension Transition where WindowController: NSWindowController {
                     alertEndHandler?(modalResponse)
                 }
             }
-            completion?()
+            completion()
         }
     }
 
@@ -207,10 +207,10 @@ extension Transition where WindowController: NSWindowController {
     /// panel you passed in once `onEnd` reports `.OK`.
     ///
     public static func beginSheet(_ savePanel: NSSavePanel, onEnd panelEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            guard let parentWindow = windowController?.window else {
+        Self(presentables: []) { context, completion in
+            guard let parentWindow = context.windowController?.window else {
                 logger.warning("beginSheet(NSSavePanel) transition performed without a window context.")
-                completion?()
+                completion()
                 return
             }
             savePanel.beginSheetModal(for: parentWindow) { modalResponse in
@@ -218,37 +218,37 @@ extension Transition where WindowController: NSWindowController {
                     panelEndHandler?(modalResponse)
                 }
             }
-            completion?()
+            completion()
         }
     }
 
     /// Ends the sheet currently attached to the context window (found via `attachedSheet`).
     public static func endSheet(response: NSApplication.ModalResponse = .OK) -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            if let hostWindow = windowController?.window, let attachedSheetWindow = hostWindow.attachedSheet {
+        Self(presentables: []) { context, completion in
+            if let hostWindow = context.windowController?.window, let attachedSheetWindow = hostWindow.attachedSheet {
                 hostWindow.endSheet(attachedSheetWindow, returnCode: response)
             }
-            completion?()
+            completion()
         }
     }
 
     /// Ends the given presentable's window if it is currently shown as a sheet (found via `sheetParent`).
     public static func endSheet(_ presentable: any WindowPresentable, response: NSApplication.ModalResponse = .OK) -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             if let sheetWindow = presentable.windowController.windowIfLoaded, let sheetParentWindow = sheetWindow.sheetParent {
                 sheetParentWindow.endSheet(sheetWindow, returnCode: response)
             }
-            completion?()
+            completion()
         }
     }
 
     /// Ends the context window itself if it is currently shown as a sheet.
     public static func endSheetOnTop() -> Self {
-        Self(presentables: []) { windowController, _, _, completion in
-            if let currentWindow = windowController?.window, let sheetParentWindow = currentWindow.sheetParent {
+        Self(presentables: []) { context, completion in
+            if let currentWindow = context.windowController?.window, let sheetParentWindow = currentWindow.sheetParent {
                 sheetParentWindow.endSheet(currentWindow)
             }
-            completion?()
+            completion()
         }
     }
 }

@@ -14,18 +14,18 @@ extension Transition {
     /// closing the window directly also ends the session.
     ///
     public static func beginModal(_ presentable: any ViewPresentable) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
+        Self(presentables: [presentable]) { _, completion in
             ModalWindowManager.shared.beginModalSession(for: presentable.viewController)
             presentable.notifyPresented(from: nil)
-            completion?()
+            completion()
         }
     }
 
     /// Ends the most recently begun modal session and closes its window.
     public static func endModal() -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             ModalWindowManager.shared.endModalSession()
-            completion?()
+            completion()
         }
     }
 
@@ -41,10 +41,10 @@ extension Transition {
     /// Nothing is shown if the positioning view is not in a window.
     ///
     public static func popover(_ presentable: any ViewPresentable, relativeTo positioningRect: NSRect, of positioningView: NSView, preferredEdge: NSRectEdge, behavior: NSPopover.Behavior = .transient) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
+        Self(presentables: [presentable]) { _, completion in
             PopoverRegistry.shared.show(viewController: presentable.viewController, relativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
             presentable.notifyPresented(from: nil)
-            completion?()
+            completion()
         }
     }
 
@@ -52,9 +52,9 @@ extension Transition {
     /// across all windows. This transition is context-free, so it cannot narrow the scope
     /// to one window on its own.
     public static func closePopover() -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             PopoverRegistry.shared.closeAll()
-            completion?()
+            completion()
         }
     }
 
@@ -69,27 +69,27 @@ extension Transition {
     /// ends; `onEnd` receives the modal response first.
     ///
     public static func runModal(_ presentable: any ViewPresentable, onEnd modalEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
+        Self(presentables: [presentable]) { _, completion in
             presentable.notifyPresented(from: nil)
             let modalResponse = ModalWindowManager.shared.runModal(for: presentable.viewController)
             modalEndHandler?(modalResponse)
-            completion?()
+            completion()
         }
     }
 
     /// Runs an application-blocking modal loop for the presentable's own window.
     /// The window is closed when the modal loop ends.
     public static func runModal(_ presentable: any WindowPresentable, onEnd modalEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
+        Self(presentables: [presentable]) { _, completion in
             guard let modalWindow = presentable.windowController.window else {
                 logger.warning("runModal transition performed without a loadable window.")
-                completion?()
+                completion()
                 return
             }
             presentable.notifyPresented(from: nil)
             let modalResponse = ModalWindowManager.shared.runModal(for: modalWindow)
             modalEndHandler?(modalResponse)
-            completion?()
+            completion()
         }
     }
 
@@ -105,10 +105,10 @@ extension Transition {
     /// variant when the question belongs to a specific window.
     ///
     public static func runModal(_ alert: NSAlert, onEnd alertEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             let modalResponse = alert.runModal()
             alertEndHandler?(modalResponse)
-            completion?()
+            completion()
         }
     }
 
@@ -121,28 +121,28 @@ extension Transition {
     /// selection in its next step.
     ///
     public static func runModal(_ savePanel: NSSavePanel, onEnd panelEndHandler: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             let modalResponse = savePanel.runModal()
             panelEndHandler?(modalResponse)
-            completion?()
+            completion()
         }
     }
 
     /// Stops the current blocking modal loop started by `.runModal(_:)`.
     /// Use from within the modal loop (e.g. a button action in the modal window).
     public static func stopModal() -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             NSApplication.shared.stopModal()
-            completion?()
+            completion()
         }
     }
 
     /// Stops the current blocking modal loop, delivering the given response to
     /// `.runModal(_:onEnd:)`.
     public static func stopModal(withCode returnCode: NSApplication.ModalResponse) -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             NSApplication.shared.stopModal(withCode: returnCode)
-            completion?()
+            completion()
         }
     }
 
@@ -150,9 +150,9 @@ extension Transition {
     /// works when invoked outside the modal loop's own callouts (e.g. from another
     /// thread or a timer firing in a different run loop mode).
     public static func abortModal() -> Self {
-        Self(presentables: []) { _, _, _, completion in
+        Self(presentables: []) { _, completion in
             NSApplication.shared.abortModal()
-            completion?()
+            completion()
         }
     }
 }

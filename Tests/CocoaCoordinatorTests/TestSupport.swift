@@ -38,7 +38,7 @@ final class ManualTransitionDriver {
     private(set) var pendingCompletion: PresentationHandler?
 
     func makeTransition() -> BasicViewTransition {
-        BasicViewTransition(presentables: []) { _, _, _, completion in
+        BasicViewTransition(presentables: []) { _, completion in
             self.pendingCompletion = completion
         }
     }

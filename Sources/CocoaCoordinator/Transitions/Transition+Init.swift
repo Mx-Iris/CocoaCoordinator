@@ -2,49 +2,39 @@
 
 import AppKit
 
-extension Transition {
-    /// Resolves the typed target view controller at perform time, falling back to the
-    /// window controller's current contentViewController. The fallback must be evaluated
-    /// lazily inside each perform closure: in a `.multiple` chain an earlier step
-    /// (e.g. `.show(_:)`) may install the contentViewController that a later step targets.
-    static func resolveViewController(_ viewController: ViewController?, windowController: WindowController?) -> ViewController? {
-        viewController ?? ((windowController as? NSWindowController)?.contentViewController as? ViewController)
-    }
-}
-
 extension Transition where ViewController: NSViewController {
     public static func presentOnRoot(_ presentable: any ViewPresentable, mode: NSViewController.PresentationMode) -> Self {
-        Self(presentables: [presentable]) { windowController, viewController, options, completion in
-            guard let presentingViewController = resolveViewController(viewController, windowController: windowController) else {
+        Self(presentables: [presentable]) { context, completion in
+            guard let presentingViewController = context.viewController else {
                 logger.warning("presentOnRoot transition performed without a view controller context.")
-                completion?()
+                completion()
                 return
             }
-            presentingViewController.present(onRoot: true, presentable.viewController, mode: mode, options: options) {
+            presentingViewController.present(onRoot: true, presentable.viewController, mode: mode, options: context.options) {
                 presentable.notifyPresented(from: presentingViewController)
-                completion?()
+                completion()
             }
         }
     }
 
     public static func present(_ presentable: any ViewPresentable, mode: NSViewController.PresentationMode) -> Self {
-        Self(presentables: [presentable]) { windowController, viewController, options, completion in
-            guard let presentingViewController = resolveViewController(viewController, windowController: windowController) else {
+        Self(presentables: [presentable]) { context, completion in
+            guard let presentingViewController = context.viewController else {
                 logger.warning("present transition performed without a view controller context.")
-                completion?()
+                completion()
                 return
             }
-            presentingViewController.present(onRoot: false, presentable.viewController, mode: mode, options: options) {
+            presentingViewController.present(onRoot: false, presentable.viewController, mode: mode, options: context.options) {
                 presentable.notifyPresented(from: presentingViewController)
-                completion?()
+                completion()
             }
         }
     }
 
     public static func dismissToRoot() -> Self {
-        Self(presentables: []) { windowController, viewController, _, completion in
-            guard let dismissingViewController = resolveViewController(viewController, windowController: windowController) else {
-                completion?()
+        Self(presentables: []) { context, completion in
+            guard let dismissingViewController = context.viewController else {
+                completion()
                 return
             }
             dismissingViewController.dismiss(toRoot: true, completion: completion)
@@ -52,9 +42,9 @@ extension Transition where ViewController: NSViewController {
     }
 
     public static func dismiss() -> Self {
-        Self(presentables: []) { windowController, viewController, _, completion in
-            guard let dismissingViewController = resolveViewController(viewController, windowController: windowController) else {
-                completion?()
+        Self(presentables: []) { context, completion in
+            guard let dismissingViewController = context.viewController else {
+                completion()
                 return
             }
             dismissingViewController.dismiss(toRoot: false, completion: completion)
@@ -68,30 +58,32 @@ extension Transition {
     /// `AppTransition` (`Transition<Void, Void>`) can show SceneCoordinators.
     ///
     public static func show(_ presentable: any WindowPresentable) -> Self {
-        Self(presentables: [presentable]) { _, _, _, completion in
+        Self(presentables: [presentable]) { _, completion in
             presentable.windowController.showWindow(nil)
             presentable.notifyPresented(from: nil)
-            completion?()
+            completion()
         }
     }
 
     public static func none() -> Self {
-        Self(presentables: []) { _, _, _, completion in
-            completion?()
+        Self(presentables: []) { _, completion in
+            completion()
         }
     }
 
     public static func multiple<C: Collection>(_ transitions: C) -> Self where C.Element == Transition {
-        return Self(presentables: transitions.flatMap { $0.presentables }) { windowController, viewController, options, completion in
+        return Self(presentables: transitions.flatMap { $0.presentables }) { context, completion in
             guard let firstTransition = transitions.first else {
-                completion?()
+                completion()
                 return
             }
-            firstTransition.perform(on: windowController, in: viewController, with: options) {
+            // Each step gets the context unresolved, so it resolves the view controller
+            // when it runs and sees what earlier steps installed.
+            firstTransition.perform(in: context) {
                 let remainingTransitions = Array(transitions.dropFirst())
                 Transition
                     .multiple(remainingTransitions)
-                    .perform(on: windowController, in: viewController, with: options, completion: completion)
+                    .perform(in: context, completion: completion)
             }
         }
     }
@@ -104,9 +96,9 @@ extension Transition {
         } else {
             routedCoordinatorPresentables = []
         }
-        return Transition(presentables: routedCoordinatorPresentables + transition.presentables) { _, _, options, completion in
-            coordinator.performTransition(transition, with: options) {
-                completion?()
+        return Transition(presentables: routedCoordinatorPresentables + transition.presentables) { context, completion in
+            coordinator.performTransition(transition, with: context.options) {
+                completion()
                 coordinator.finishTransition(for: route)
             }
         }
@@ -117,8 +109,8 @@ extension Transition {
     }
 
     public static func trigger<Route: Routable>(_ route: Route, on router: any Router<Route>) -> Self {
-        Transition(presentables: []) { _, _, options, completion in
-            router.trigger(route, with: options, completion: completion)
+        Transition(presentables: []) { context, completion in
+            router.trigger(route, with: context.options, completion: completion)
         }
     }
 
@@ -127,8 +119,8 @@ extension Transition {
         on windowController: TransitionType.WindowController,
         in viewController: TransitionType.ViewController
     ) -> Transition {
-        Transition(presentables: transition.presentables) { _, _, options, completion in
-            transition.perform(on: windowController, in: viewController, with: options, completion: completion)
+        Transition(presentables: transition.presentables) { context, completion in
+            transition.perform(on: windowController, in: viewController, with: context.options, completion: completion)
         }
     }
 }
