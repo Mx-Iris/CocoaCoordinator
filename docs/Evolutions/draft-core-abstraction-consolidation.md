@@ -1,6 +1,6 @@
 # Draft - 协调器核心抽象收敛
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-03
 - **最后更新**: 2026-12-03
@@ -675,11 +675,12 @@ trigger(.initial)
 
 每一步都要在两种配置下构建并测试通过：普通配置与 `--traits StateRestoration`。
 
-1. **新增 `CoordinatorNode`，树迁入基类** —— 改动地图里 `CoordinatorNode`（树部分）、`Coordinating`（父类约束、删树要求）、`Coordinator`（改继承）
-   - 行为：`addChildSetsParentWithoutCallingRegisterParent`
-   - 行为：`removeChildClearsChildParentAndItsSubtree`（现有树测试全部照常通过）
-   - 行为：`deprecatedRegisterParentStillSetsParent`
-   - 检查点：在测试目标里确认无法直接继承 `CoordinatorNode`（写一个不参与构建的说明，或以编译失败的片段记录在决策日志），并确认 `any Coordinating<Route, Transition>` 照常可用。
+1. **新增 `CoordinatorNode`，树迁入基类**（已完成）—— 改动地图里 `CoordinatorNode`（树部分）、`Coordinating`（父类约束、删树要求）、`Coordinator`（改继承）
+   - 行为：`testAddChildMakesTheParentTheChildsParent`
+   - 行为：`testRemoveChildClearsTheChildsParentAndItsSubtree`（现有树测试全部照常通过）
+   - 行为：`testDeprecatedRegisterParentStillSetsTheParent`
+   - 行为：`testConstrainedCoordinatingExistentialExposesTheTree`
+   - 检查点：外部模块无法直接继承 `CoordinatorNode`——已用临时测试文件实测，结论记入决策日志。
 2. **`isRemovableFromParent` 取代类型判断** —— 改动地图里 `isRemovableFromParent`、`ViewCoordinator`、`SceneCoordinator`、三处 `canBeRemovedAsChild()` 删除、`TestSupport.swift`
    - 行为：`viewCoordinatorIsRemovableOnceRootViewControllerLeavesHierarchy`
    - 行为：`sceneCoordinatorWhoseWindowNeverLoadedIsRemovable`
@@ -728,3 +729,7 @@ trigger(.initial)
 | 2026-12-03 | `trigger` 便捷重载从四个减到三个 | 协议要求不能带默认参数，无法合成一个方法；只删与 `trigger(_:completion:)` 重叠的 `trigger(_:)` |
 | 2026-12-03 | 关窗剪枝改为遵从 `isRemovableFromParent` | 让子类覆盖在关窗时同样生效，摘除规则只有一个入口 |
 | 2026-12-03 | 用户批准，开始实现 | 状态改为 Accepted，在 `feature/core-abstraction-consolidation` 上实现 |
+| 2026-12-03 | 开始实现 | 状态改为 In Progress |
+| 2026-12-03 | 测试沿用现有 XCTest 写法 | 测试目标整体是 XCTest，新测试照它的 `test` 前缀命名；落地步骤里的行为名改成实际的测试名。改造成 Swift Testing 与建 `TestingSupport` 库不在本提案范围内 |
+| 2026-12-03 | 确认外部模块无法直接继承 `CoordinatorNode` | 临时测试文件里写 `final class ProbeDirectNodeSubclass: CoordinatorNode { override init() { super.init() } }`，编译报「initializer does not override a designated initializer from its superclass」与「missing argument for parameter 'coder' in call」：外部只看得到标为 unavailable 的 `init?(coder:)`。文件已删 |
+| 2026-12-03 | 记录基线上已有的失败 | `testGlobalPopoverShowsAndCloses` 在 `main` 上两种配置都稳定失败（关闭后 popover 内容视图 2 秒内仍挂在窗口上），与本提案无关，不在这条分支上修 |

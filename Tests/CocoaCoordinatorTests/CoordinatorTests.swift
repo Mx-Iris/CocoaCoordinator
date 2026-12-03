@@ -60,6 +60,54 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(parentCoordinator.children.first === childCoordinator)
     }
 
+    func testAddChildMakesTheParentTheChildsParent() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+
+        parentCoordinator.addChild(childCoordinator)
+
+        XCTAssertTrue(childCoordinator.parent === parentCoordinator)
+    }
+
+    func testRemoveChildClearsTheChildsParentAndItsSubtree() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+        let grandchildCoordinator = TestViewCoordinator()
+        parentCoordinator.addChild(childCoordinator)
+        childCoordinator.addChild(grandchildCoordinator)
+
+        parentCoordinator.removeChild(childCoordinator)
+
+        XCTAssertNil(childCoordinator.parent)
+        XCTAssertTrue(childCoordinator.children.isEmpty)
+        XCTAssertNil(grandchildCoordinator.parent)
+    }
+
+    /// `Coordinating` requires a `CoordinatorNode` superclass; existentials constrained
+    /// by its primary associated types must keep working and expose the tree.
+    func testConstrainedCoordinatingExistentialExposesTheTree() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator: any Coordinating<TestRoute, BasicViewTransition> = TestViewCoordinator()
+
+        parentCoordinator.addChild(childCoordinator)
+
+        XCTAssertTrue(childCoordinator.parent === parentCoordinator)
+        XCTAssertTrue(parentCoordinator.children.first === childCoordinator)
+    }
+
+    /// Calls the deprecated API on purpose; the deprecation keeps the call from warning.
+    @available(*, deprecated)
+    func testDeprecatedRegisterParentStillSetsTheParent() {
+        let parentCoordinator = TestViewCoordinator()
+        let childCoordinator = TestViewCoordinator()
+
+        childCoordinator.registerParent(parentCoordinator)
+        XCTAssertTrue(childCoordinator.parent === parentCoordinator)
+
+        childCoordinator.unregisterParent()
+        XCTAssertNil(childCoordinator.parent)
+    }
+
     func testCanBeRemovedAsChildDoesNotForceLoadView() {
         let parentCoordinator = TestViewCoordinator()
         let childCoordinator = TestViewCoordinator()
