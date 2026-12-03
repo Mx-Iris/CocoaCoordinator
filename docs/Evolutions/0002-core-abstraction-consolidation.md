@@ -1,13 +1,13 @@
-# Draft - 协调器核心抽象收敛
+# 0002 - 协调器核心抽象收敛
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-03
 - **最后更新**: 2026-12-03
 - **所属愿景**: 无
-- **关联提案**: [公开 API 细节清理与 Rx 扩展对齐](draft-public-api-surface-cleanup.md)——在本提案之后落地，Rx 的完成流沿用本提案的观察入口与命名
+- **关联提案**: [公开 API 细节清理与 Rx 扩展对齐](0003-public-api-surface-cleanup.md)——在本提案之后落地，Rx 的完成流沿用本提案的观察入口与命名
 - **实现分支 / PR**: `feature/core-abstraction-consolidation`
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 不另写文章：调用方的用法见 [`README.md`](../../README.md) 的「Lifecycle guarantees」「Custom transitions」与 `triggerAndWait` / `completedRoutes()` 示例；维护约束见 [`CLAUDE.md`](../../CLAUDE.md) 的 Key Invariants（Child lifecycle、Window-close pruning、Child detachment、Completed-route reporting）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -719,6 +719,12 @@ trigger(.initial)
 - **要不要配套专题文章** —— `isRemovableFromParent` 的覆盖契约（不得有副作用、与关窗剪枝的关系）和 `Router` 两个要求互相转发的陷阱，是「从签名看不出来」的契约，倾向于写进 README 与 `CLAUDE.md`，不另立文章；落地时再确认。
 - **有没有引入新术语** —— `CoordinatorNode` 是新类型名，不是术语；项目没有术语表，届时判断是否需要。
 
+## 后续项
+
+- **0.7.0 删除本提案废弃的 API。** `registerParent` / `unregisterParent`、`Transition.PerformClosure` 与四参数的 `init(presentables:perform:)`、`Router.contextTrigger` 要求及 `Coordinator` / `RedirectionRouter` 上的实现、`TransitionPerformer`；同时删除只为 `contextTrigger` 存在的 `TransitionContext` 与 `ContextPresentationHandler`。
+- **下游迁移。** RuntimeViewer 的两个自定义路由器改为实现 `trigger(_:with:completion:)`，30 多处 `contextTrigger(...)` 调用改成 `trigger(...)`；UXKitCoordinator 的 5 个四参数闭包改成 `{ context, completion in }`。UXKitCoordinator 还要先修与本提案无关的 `presented(from:)` 编译错误。
+- **修基线上一直失败的测试。** `testGlobalPopoverShowsAndCloses` 在 `main` 上两种配置都稳定失败；关联提案发现改看 popover 窗口是否可见就能稳定判断关闭，单独修。
+
 ## 决策日志
 
 | 日期 | 变更 | 说明 |
@@ -743,3 +749,4 @@ trigger(.initial)
 | 2026-12-03 | 详细设计里的观察者 API 改成实际写法 | 与第 3 步的决策一致：类型擦除的注册方法带 `erasingRouteType:` 标签，`completedRoutes()` 用 `makeStream`，按 `Route` 转换失败时 `assertionFailure` 而不是强制转换 |
 | 2026-12-03 | 收尾判断：不另写使用指南或实现说明 | `isRemovableFromParent` 的覆盖契约（不得有副作用、关窗时同样遵从）与 `Router` 两个要求互相转发的陷阱已写进 README 与 `CLAUDE.md` 的不变量，篇幅不足以单独成文。`CoordinatorNode` 是类型名，不是需要登记的术语，项目也没有术语表 |
 | 2026-12-03 | 实现完成，待用户看过后收尾 | 六步全部完成；两种配置下除基线已有的 `testGlobalPopoverShowsAndCloses` 外全部通过，库与 RxCocoaCoordinator 构建零警告 |
+| 2026-12-03 | 落地为 0002，状态改为 Implemented | 用户看过后正式收尾。未做的事记入「后续项」；配套文档不另写，登记在头部「配套文档」 |

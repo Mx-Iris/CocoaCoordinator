@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 公开 API 细节清理与 Rx 扩展对齐</title>
+<title>0003 - 公开 API 细节清理与 Rx 扩展对齐</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,13 +160,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 公开 API 细节清理与 Rx 扩展对齐</h1>
+  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">0003</span></p>
+  <h1><span class="proposal-number">0003</span> 公开 API 细节清理与 Rx 扩展对齐</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-03</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-public-api-surface-cleanup.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0003-public-api-surface-cleanup.md</code></dd></div>
   </dl>
 </header>
 
@@ -184,6 +184,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#evolution-policy">API 演进与废弃策略</a></li>
     <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#follow-up">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -196,9 +197,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <div class="callout callout-note">
     <ul>
       <li>作者：JH；创建日期：2026-12-03；所属愿景：无</li>
-      <li>关联提案：<a href="draft-core-abstraction-consolidation.md">协调器核心抽象收敛</a>——本提案在它之后落地：工厂沿用它的 <code>Transition.Context</code> 闭包写法，Rx 的完成流沿用它的观察入口与 <code>completedRoutes</code> 命名</li>
+      <li>关联提案：<a href="0002-core-abstraction-consolidation.md">协调器核心抽象收敛</a>——本提案在它之后落地：工厂沿用它的 <code>Transition.Context</code> 闭包写法，Rx 的完成流沿用它的观察入口与 <code>completedRoutes</code> 命名</li>
       <li>实现分支 / PR：<code>feature/public-api-surface-cleanup</code>（从 <code>feature/core-abstraction-consolidation</code> 切出）</li>
-      <li>配套文档：待定 —— 落地时登记实现说明 / 使用指南的链接</li>
+      <li>配套文档：不另写文章：调用方的用法见 <code>README.md</code> 的「Choosing a sheet or a modal」「Reactive Extensions」与 Core Concepts 的工厂列表；维护约束见 <code>CLAUDE.md</code> 的 Transition Factory Map 与 Rx bindings</li>
     </ul>
   </div>
 </section>
@@ -206,8 +207,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">实现完成，待你看过后收尾</p>
-    <p>两份提案已在本地合进主检出，用 finish-feature 正式收尾时再取号、改为 Implemented。</p>
+    <p class="callout-title">已落地</p>
+    <p>2026-12-03 合进 <code>main</code>，编号 0003。没做完的事见「后续项」。</p>
   </div>
 </section>
 
@@ -888,10 +889,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   </div>
 </section>
 
+<section id="follow-up">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>0.7.0 删除本提案废弃的写法。</strong><code>NSViewController.PresentationMode</code> 与 <code>.asSheet</code> / <code>.asModalWindow</code> / <code>.asPopover(...)</code> / <code>.animator(animator:)</code>、<code>NSViewController.present(onRoot:…)</code> / <code>dismiss(toRoot:)</code>、<code>Container</code> 及其 <code>any Container</code> 重载、<code>select(index:)</code> / <code>remove(at:)</code> / <code>collapse(itemAt:)</code> / <code>expand(itemAt:)</code>、<code>route(on:to:)</code>、<code>rx.didCompleteTransition()</code>。</li>
+    <li><strong>修 <code>testGlobalPopoverShowsAndCloses</code>。</strong>它判断的是「内容视图离开窗口」，在本机两种配置下都稳定失败；改看 popover 窗口是否可见（<code>testClosePopoverInContextWindowLeavesOtherWindowsPopoverOpen</code> 的做法）。</li>
+    <li><strong>下游迁移。</strong>CodeOrganizer 11 处 <code>.asSheet</code> / <code>.asPopover</code>、2 处 <code>select(index:)</code>；StarLight 5 处 <code>route(on:to:)</code>；NeteaseCloudMusicUploader 1 处 <code>.asSheet</code>；RuntimeViewer 1 处 <code>.asSheet</code>、1 处 <code>.asPopover</code>、3 处 <code>select(index:)</code>。25 处 <code>rx.trigger</code> 绑定在主线程上改为同步触发，迁移时逐处确认没有依赖「晚一轮」的写法。</li>
+  </ul>
+</section>
+
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>16 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>17 条，最近一条：落地为 0003，状态改为 Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -913,6 +923,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-03</td><td>Rx 测试文件 <code>@preconcurrency import RxSwift</code></td><td>消除 RxSwift 类型带来的 Sendable 警告，测试目标零新增警告</td></tr>
           <tr><td class="numeric">2026-12-03</td><td>收尾判断：不另写使用指南或实现说明</td><td>sheet 与模态的选择表写进 README 的「Choosing a sheet or a modal」，<code>Binder</code> 的时序、存在类型的打开方式与 <code>Container</code> 的废弃写进 README 与 <code>CLAUDE.md</code>，篇幅不足以单独成文；「上下文窗口」只在注释与文档里使用，项目没有术语表，不登记</td></tr>
           <tr><td class="numeric">2026-12-03</td><td>实现完成，待用户看过后收尾</td><td>五步全部完成；两种配置下除基线已有的 <code>testGlobalPopoverShowsAndCloses</code> 外全部通过（新增的 <code>RxCocoaCoordinatorTests</code> 7 个测试全部通过），库与 RxCocoaCoordinator 构建零警告</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>落地为 0003，状态改为 Implemented</td><td>用户看过后正式收尾，与关联提案同批落地、排在它之后。未做的事记入「后续项」；配套文档不另写，登记在头部「配套文档」</td></tr>
         </tbody>
       </table>
       </div>

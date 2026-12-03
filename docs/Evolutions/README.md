@@ -7,5 +7,5 @@
 | # | 标题 | 状态 |
 |---|------|------|
 | 0001 | [窗口状态恢复](0001-scene-state-restoration.md) | Implemented |
-| draft | [协调器核心抽象收敛](draft-core-abstraction-consolidation.md) | In Progress |
-| draft | [公开 API 细节清理与 Rx 扩展对齐](draft-public-api-surface-cleanup.md) | In Progress |
+| 0002 | [协调器核心抽象收敛](0002-core-abstraction-consolidation.md) | Implemented |
+| 0003 | [公开 API 细节清理与 Rx 扩展对齐](0003-public-api-surface-cleanup.md) | Implemented |

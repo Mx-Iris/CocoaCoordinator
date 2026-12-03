@@ -1,13 +1,13 @@
-# Draft - 公开 API 细节清理与 Rx 扩展对齐
+# 0003 - 公开 API 细节清理与 Rx 扩展对齐
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-03
 - **最后更新**: 2026-12-03
 - **所属愿景**: 无
-- **关联提案**: [协调器核心抽象收敛](draft-core-abstraction-consolidation.md)——本提案在它之后落地：工厂沿用它的 `Transition.Context` 闭包写法，Rx 的完成流沿用它的观察入口与 `completedRoutes` 命名
+- **关联提案**: [协调器核心抽象收敛](0002-core-abstraction-consolidation.md)——本提案在它之后落地：工厂沿用它的 `Transition.Context` 闭包写法，Rx 的完成流沿用它的观察入口与 `completedRoutes` 命名
 - **实现分支 / PR**: `feature/public-api-surface-cleanup`（从 `feature/core-abstraction-consolidation` 切出）
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 不另写文章：调用方的用法见 [`README.md`](../../README.md) 的「Choosing a sheet or a modal」「Reactive Extensions」与 Core Concepts 的工厂列表；维护约束见 [`CLAUDE.md`](../../CLAUDE.md) 的 Transition Factory Map 与 Rx bindings
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -477,6 +477,12 @@ return .route(.present, on: mainCoordinator)
 - **要不要配套专题文章** —— sheet 与模态的选择表是「从签名看不出来」的调用方契约，写进 README；不另立文章，落地时再确认。
 - **有没有引入新术语** —— 「上下文窗口」（context window）已在注释里使用，若项目届时建术语表就登记。
 
+## 后续项
+
+- **0.7.0 删除本提案废弃的写法。** `NSViewController.PresentationMode` 与 `.asSheet` / `.asModalWindow` / `.asPopover(...)` / `.animator(animator:)`、`NSViewController.present(onRoot:…)` / `dismiss(toRoot:)`、`Container` 及其 `any Container` 重载、`select(index:)` / `remove(at:)` / `collapse(itemAt:)` / `expand(itemAt:)`、`route(on:to:)`、`rx.didCompleteTransition()`。
+- **修 `testGlobalPopoverShowsAndCloses`。** 它判断的是「内容视图离开窗口」，在本机两种配置下都稳定失败；改看 popover 窗口是否可见（`testClosePopoverInContextWindowLeavesOtherWindowsPopoverOpen` 的做法）。
+- **下游迁移。** CodeOrganizer 11 处 `.asSheet` / `.asPopover`、2 处 `select(index:)`；StarLight 5 处 `route(on:to:)`；NeteaseCloudMusicUploader 1 处 `.asSheet`；RuntimeViewer 1 处 `.asSheet`、1 处 `.asPopover`、3 处 `select(index:)`。25 处 `rx.trigger` 绑定在主线程上改为同步触发，迁移时逐处确认没有依赖「晚一轮」的写法。
+
 ## 决策日志
 
 | 日期 | 变更 | 说明 |
@@ -497,3 +503,4 @@ return .route(.present, on: mainCoordinator)
 | 2026-12-03 | Rx 测试文件 `@preconcurrency import RxSwift` | 消除 RxSwift 类型带来的 Sendable 警告，测试目标零新增警告 |
 | 2026-12-03 | 收尾判断：不另写使用指南或实现说明 | sheet 与模态的选择表写进 README 的「Choosing a sheet or a modal」，`Binder` 的时序、存在类型的打开方式与 `Container` 的废弃写进 README 与 `CLAUDE.md`，篇幅不足以单独成文；「上下文窗口」只在注释与文档里使用，项目没有术语表，不登记 |
 | 2026-12-03 | 实现完成，待用户看过后收尾 | 五步全部完成；两种配置下除基线已有的 `testGlobalPopoverShowsAndCloses` 外全部通过（新增的 `RxCocoaCoordinatorTests` 7 个测试全部通过），库与 RxCocoaCoordinator 构建零警告 |
+| 2026-12-03 | 落地为 0003，状态改为 Implemented | 用户看过后正式收尾，与关联提案同批落地、排在它之后。未做的事记入「后续项」；配套文档不另写，登记在头部「配套文档」 |

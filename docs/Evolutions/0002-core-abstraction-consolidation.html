@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 协调器核心抽象收敛</title>
+<title>0002 - 协调器核心抽象收敛</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,21 +160,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 协调器核心抽象收敛</h1>
+  <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">0002</span></p>
+  <h1><span class="proposal-number">0002</span> 协调器核心抽象收敛</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-03</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-03</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-core-abstraction-consolidation.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0002-core-abstraction-consolidation.md</code></dd></div>
   </dl>
   <dl class="meta">
     <div><dt>所属愿景</dt><dd>无</dd></div>
-    <div><dt>关联提案</dt><dd><a href="draft-public-api-surface-cleanup.md">公开 API 细节清理与 Rx 扩展对齐</a>——在本提案之后落地，Rx 的完成流沿用本提案的观察入口与命名</dd></div>
+    <div><dt>关联提案</dt><dd><a href="0003-public-api-surface-cleanup.md">公开 API 细节清理与 Rx 扩展对齐</a>——在本提案之后落地，Rx 的完成流沿用本提案的观察入口与命名</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/core-abstraction-consolidation</code></dd></div>
-    <div><dt>配套文档</dt><dd>待定 —— 落地时登记实现说明 / 使用指南的链接</dd></div>
+    <div><dt>配套文档</dt><dd>不另写文章：调用方的用法见 <code>README.md</code> 的「Lifecycle guarantees」「Custom transitions」与 <code>triggerAndWait</code> / <code>completedRoutes()</code> 示例；维护约束见 <code>CLAUDE.md</code> 的 Key Invariants（Child lifecycle、Window-close pruning、Child detachment、Completed-route reporting）</dd></div>
   </dl>
 </header>
 
@@ -192,6 +192,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#evolution">API 演进</a></li>
     <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#follow-up">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -206,8 +207,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">实现完成，待你看过后收尾</p>
-    <p>两份提案已在本地合进主检出，用 finish-feature 正式收尾时再取号、改为 Implemented。</p>
+    <p class="callout-title">已落地</p>
+    <p>2026-12-03 合进 <code>main</code>，编号 0002。没做完的事见「后续项」。</p>
   </div>
 </section>
 
@@ -1100,10 +1101,19 @@ trigger(.initial)</code></pre>
   </div>
 </section>
 
+<section id="follow-up">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>0.7.0 删除本提案废弃的 API。</strong><code>registerParent</code> / <code>unregisterParent</code>、<code>Transition.PerformClosure</code> 与四参数的 <code>init(presentables:perform:)</code>、<code>Router.contextTrigger</code> 要求及 <code>Coordinator</code> / <code>RedirectionRouter</code> 上的实现、<code>TransitionPerformer</code>；同时删除只为 <code>contextTrigger</code> 存在的 <code>TransitionContext</code> 与 <code>ContextPresentationHandler</code>。</li>
+    <li><strong>下游迁移。</strong>RuntimeViewer 的两个自定义路由器改为实现 <code>trigger(_:with:completion:)</code>，30 多处 <code>contextTrigger(...)</code> 调用改成 <code>trigger(...)</code>；UXKitCoordinator 的 5 个四参数闭包改成 <code>{ context, completion in }</code>。UXKitCoordinator 还要先修与本提案无关的 <code>presented(from:)</code> 编译错误。</li>
+    <li><strong>修基线上一直失败的测试。</strong><code>testGlobalPopoverShowsAndCloses</code> 在 <code>main</code> 上两种配置都稳定失败；关联提案发现改看 popover 窗口是否可见就能稳定判断关闭，单独修。</li>
+  </ul>
+</section>
+
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>20 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>21 条，最近一条：落地为 0002，状态改为 Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -1129,6 +1139,7 @@ trigger(.initial)</code></pre>
           <tr><td class="numeric">2026-12-03</td><td>详细设计里的观察者 API 改成实际写法</td><td>与第 3 步的决策一致：类型擦除的注册方法带 <code>erasingRouteType:</code> 标签，<code>completedRoutes()</code> 用 <code>makeStream</code>，按 <code>Route</code> 转换失败时 <code>assertionFailure</code> 而不是强制转换</td></tr>
           <tr><td class="numeric">2026-12-03</td><td>收尾判断：不另写使用指南或实现说明</td><td><code>isRemovableFromParent</code> 的覆盖契约（不得有副作用、关窗时同样遵从）与 <code>Router</code> 两个要求互相转发的陷阱已写进 README 与 <code>CLAUDE.md</code> 的不变量，篇幅不足以单独成文。<code>CoordinatorNode</code> 是类型名，不是需要登记的术语，项目也没有术语表</td></tr>
           <tr><td class="numeric">2026-12-03</td><td>实现完成，待用户看过后收尾</td><td>六步全部完成；两种配置下除基线已有的 <code>testGlobalPopoverShowsAndCloses</code> 外全部通过，库与 RxCocoaCoordinator 构建零警告</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>落地为 0002，状态改为 Implemented</td><td>用户看过后正式收尾。未做的事记入「后续项」；配套文档不另写，登记在头部「配套文档」</td></tr>
         </tbody>
       </table>
       </div>
