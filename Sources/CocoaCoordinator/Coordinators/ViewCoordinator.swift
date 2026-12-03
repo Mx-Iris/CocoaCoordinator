@@ -23,6 +23,12 @@ open class ViewCoordinator<Route: Routable, Transition: TransitionProtocol>: Coo
         return rootViewController
     }
 
+    /// `true` once the root view controller is neither presented, presenting, a
+    /// child, nor in a window. Never loads its view.
+    open override var isRemovableFromParent: Bool {
+        !rootViewController.isInViewHierarchy
+    }
+
     open override func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {
         setupNextResponder()
         addChildren(of: transition)

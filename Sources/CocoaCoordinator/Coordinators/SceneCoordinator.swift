@@ -75,6 +75,25 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
         self.init(windowController: windowController, initialTransition: initialTranstion)
     }
 
+    ///
+    /// `true` once the root window is neither visible, miniaturized, nor attached as
+    /// a sheet. Never loads the window: one that was never loaded was never shown.
+    ///
+    /// A scene rebuilt by state restoration stays `false` until AppKit has finished
+    /// restoring windows, because its window is not on screen before then.
+    ///
+    open override var isRemovableFromParent: Bool {
+        #if StateRestoration
+        // A restored scene's window is not on screen until AppKit orders it in, which
+        // happens after restoration; pruning it before then would release it.
+        if isAwaitingRestorationCompletion {
+            return false
+        }
+        #endif
+        guard let rootWindow = rootWindowController.windowIfLoaded else { return true }
+        return !rootWindow.isInWindowHierarchy
+    }
+
     open override func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil) {
         setupNextResponder()
         addChildren(of: transition)
@@ -118,8 +137,9 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
 
     ///
     /// Called when the root window is about to close. Prunes children that have left
-    /// the screen and detaches this coordinator from its parent once its own window is
-    /// gone. Override to opt out of, or extend, that behaviour.
+    /// the screen and detaches this coordinator from its parent once
+    /// `isRemovableFromParent` reports it can go. Override `isRemovableFromParent` to
+    /// keep the scene, or this method to opt out of, or extend, that behaviour.
     ///
     /// - Note:
     ///     The pruning is deferred by one main-actor turn on purpose: the notification
@@ -132,11 +152,9 @@ open class SceneCoordinator<Route: Routable, Transition: TransitionProtocol>: Co
         Task<Void, Never> { [weak self] in
             guard let self else { return }
             self.removeChildrenIfNeeded()
-            // Disambiguated explicitly: `canBeRemovedAsChild()` exists on both
-            // `Coordinating` and `WindowPresentable`, and this type is both. The
-            // window-side check is the one that matters here.
-            let windowPresentable: any WindowPresentable = self
-            if self.parent != nil, windowPresentable.canBeRemovedAsChild() {
+            // The same check the parent prunes with, so an override that keeps the
+            // scene holds here too.
+            if self.parent != nil, self.isRemovableFromParent {
                 self.removeFromParent()
             }
         }

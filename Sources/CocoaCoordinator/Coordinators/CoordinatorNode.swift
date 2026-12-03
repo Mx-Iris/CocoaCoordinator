@@ -25,6 +25,28 @@ open class CoordinatorNode: NSResponder {
         String(describing: type(of: self))
     }
 
+    ///
+    /// Whether the parent may drop this coordinator when it prunes its children.
+    ///
+    /// The parent prunes after each of its transitions, and a scene coordinator also
+    /// detaches itself when its root window closes. Pruning releases the coordinator
+    /// unless something else retains it.
+    ///
+    /// The default is `false`: a coordinator that shows nothing stays until it is
+    /// removed explicitly. `ViewCoordinator` returns `true` once its root view
+    /// controller is neither presented, presenting, a child, nor in a window.
+    /// `SceneCoordinator` returns `true` once its root window is neither visible,
+    /// miniaturized, nor attached as a sheet.
+    ///
+    /// Override to keep a coordinator whose content is off screen on purpose — a
+    /// window hidden for reuse, a document window waiting for its document to approve
+    /// closing — and return `super.isRemovableFromParent` otherwise. The override must
+    /// have no side effects: never load a view or a window to answer.
+    ///
+    open var isRemovableFromParent: Bool {
+        false
+    }
+
     override init() {
         super.init()
     }
@@ -80,7 +102,7 @@ open class CoordinatorNode: NSResponder {
     }
 
     ///
-    /// Removes every child that has left the screen.
+    /// Removes every child whose `isRemovableFromParent` is `true`.
     ///
     /// Coordinators call this when each of their transitions completes, and a scene
     /// coordinator also calls it when its root window closes.
@@ -89,7 +111,7 @@ open class CoordinatorNode: NSResponder {
         var retainedChildren: [any Coordinating] = []
         var removedChildren: [any Coordinating] = []
         for child in children {
-            if child.canBeRemovedAsChild() {
+            if child.isRemovableFromParent {
                 removedChildren.append(child)
             } else {
                 retainedChildren.append(child)

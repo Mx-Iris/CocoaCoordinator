@@ -13,16 +13,6 @@ public protocol WindowPresentable: Presentable {
     var windowController: NSWindowController { get }
 }
 
-extension WindowPresentable {
-    func canBeRemovedAsChild() -> Bool {
-        guard !(self is NSWindowController) else { return true }
-        // The check must not have side effects: never trigger loadWindow through
-        // `.window`. A window that was never loaded was never shown.
-        guard let window = windowController.windowIfLoaded else { return true }
-        return !window.isInWindowHierarchy
-    }
-}
-
 /// As with `NSViewController`, a subclass that wants the presentation callback
 /// adopts `PresentationObserving` itself.
 extension NSWindowController: WindowPresentable {
@@ -36,12 +26,13 @@ extension NSWindowController {
 }
 
 extension NSWindow {
-    fileprivate var isInWindowHierarchy: Bool {
+    var isInWindowHierarchy: Bool {
         // `isVisible` is false for miniaturized windows, so the Dock case is listed
         // separately. `sheetParent` covers begin/end timing edges around sheet
         // attachment. Note that `close()` merely orders a window out by default:
         // a window intentionally hidden for reuse counts as removable here, so its
-        // coordinator must be retained by its owner instead of relying on the tree.
+        // coordinator must be retained by its owner, or override
+        // `isRemovableFromParent`, instead of relying on the tree.
         isVisible
             || isMiniaturized
             || sheetParent != nil

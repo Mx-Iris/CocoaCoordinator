@@ -65,6 +65,48 @@ final class TestSceneCoordinator: SceneCoordinator<TestRoute, BasicSceneTransiti
         super.init(windowController: NSWindowController(window: window), initialRoute: nil)
     }
 
+    /// A scene over a window controller of the caller's choosing, for example one
+    /// whose window was never loaded.
+    init(windowController: NSWindowController) {
+        super.init(windowController: windowController, initialRoute: nil)
+    }
+
+    override func prepareTransition(for route: TestRoute) -> BasicSceneTransition {
+        .none()
+    }
+}
+
+/// A view coordinator that asks to stay in the tree even when its content is off
+/// screen — the shape of a coordinator whose view is hidden for reuse.
+@MainActor
+final class KeptViewCoordinator: ViewCoordinator<TestRoute, BasicViewTransition> {
+    init() {
+        super.init(rootViewController: TestViewController(), initialRoute: nil)
+    }
+
+    override var isRemovableFromParent: Bool {
+        false
+    }
+
+    override func prepareTransition(for route: TestRoute) -> BasicViewTransition {
+        .none()
+    }
+}
+
+/// A scene coordinator that asks to stay in the tree after its window closes — the
+/// shape of a window hidden for reuse, or a document window.
+@MainActor
+final class KeptSceneCoordinator: SceneCoordinator<TestRoute, BasicSceneTransition> {
+    init() {
+        let window = NSWindow(contentViewController: TestViewController())
+        window.isReleasedWhenClosed = false
+        super.init(windowController: NSWindowController(window: window), initialRoute: nil)
+    }
+
+    override var isRemovableFromParent: Bool {
+        false
+    }
+
     override func prepareTransition(for route: TestRoute) -> BasicSceneTransition {
         .none()
     }

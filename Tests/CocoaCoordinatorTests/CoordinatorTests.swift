@@ -108,7 +108,38 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertNil(childCoordinator.parent)
     }
 
-    func testCanBeRemovedAsChildDoesNotForceLoadView() {
+    func testViewCoordinatorIsRemovableOnceItsRootViewControllerLeavesTheHierarchy() {
+        let parentRootViewController = TestViewController()
+        let childCoordinator = TestViewCoordinator()
+        parentRootViewController.addChild(childCoordinator.rootViewController)
+        XCTAssertFalse(childCoordinator.isRemovableFromParent)
+
+        childCoordinator.rootViewController.removeFromParent()
+
+        XCTAssertTrue(childCoordinator.isRemovableFromParent)
+    }
+
+    func testSceneCoordinatorWhoseWindowWasNeverLoadedIsRemovableWithoutLoadingIt() {
+        // A nib-based controller: one created without a nib reports its window as
+        // loaded from the start, so it cannot show whether the check loads it.
+        let windowController = NSWindowController(windowNibName: "NeverLoadedWindow")
+        let sceneCoordinator = TestSceneCoordinator(windowController: windowController)
+
+        XCTAssertTrue(sceneCoordinator.isRemovableFromParent)
+        XCTAssertFalse(windowController.isWindowLoaded)
+    }
+
+    func testChildThatOverridesRemovabilityIsKeptAfterTheParentsTransition() {
+        let parentCoordinator = TestViewCoordinator()
+        let keptCoordinator = KeptViewCoordinator()
+        parentCoordinator.addChild(keptCoordinator)
+
+        parentCoordinator.performTransition(.none())
+
+        XCTAssertTrue(parentCoordinator.children.first === keptCoordinator)
+    }
+
+    func testPruningDoesNotForceLoadView() {
         let parentCoordinator = TestViewCoordinator()
         let childCoordinator = TestViewCoordinator()
         parentCoordinator.addChild(childCoordinator)
@@ -325,6 +356,28 @@ final class CoordinatorTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
         XCTAssertTrue(parentCoordinator.children.isEmpty)
+    }
+
+    /// Closing the window consults the same `isRemovableFromParent` the parent prunes
+    /// with, so a scene that overrides it to stay is not detached on close either.
+    func testClosingTheRootWindowKeepsASceneThatOverridesRemovability() throws {
+        let parentCoordinator = TestViewCoordinator()
+        let sceneCoordinator = KeptSceneCoordinator()
+        parentCoordinator.addChild(sceneCoordinator)
+
+        guard let window = sceneCoordinator.windowController.window else {
+            return XCTFail("Kept scene coordinator should have a loaded window.")
+        }
+        window.orderFrontRegardless()
+        defer { window.close() }
+        guard window.isVisible else {
+            throw XCTSkip("Window server unavailable; cannot order windows in this environment.")
+        }
+
+        window.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        XCTAssertTrue(parentCoordinator.children.first === sceneCoordinator)
     }
 
     /// The observer listens to every window's close notification, so it must match on

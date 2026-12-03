@@ -41,11 +41,6 @@ extension ViewPresentable {
         // to a controller that no longer belongs to any window, so dismiss them here.
         previousRoot?.dismiss(toRoot: true, completion: nil)
     }
-
-    func canBeRemovedAsChild() -> Bool {
-        guard !(self is NSViewController) else { return true }
-        return !viewController.isInViewHierarchy
-    }
 }
 
 /// A subclass that wants the presentation callback adopts `PresentationObserving`
@@ -55,7 +50,9 @@ extension NSViewController: ViewPresentable {
 }
 
 extension NSViewController {
-    fileprivate var isInViewHierarchy: Bool {
+    /// Whether the view controller is presented, presenting, a child, or in a window.
+    /// Never loads the view.
+    var isInViewHierarchy: Bool {
         presentingViewController != nil
             || presentedViewControllers?.isEmpty == false
             || parent != nil

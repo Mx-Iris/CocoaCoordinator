@@ -681,12 +681,12 @@ trigger(.initial)
    - 行为：`testDeprecatedRegisterParentStillSetsTheParent`
    - 行为：`testConstrainedCoordinatingExistentialExposesTheTree`
    - 检查点：外部模块无法直接继承 `CoordinatorNode`——已用临时测试文件实测，结论记入决策日志。
-2. **`isRemovableFromParent` 取代类型判断** —— 改动地图里 `isRemovableFromParent`、`ViewCoordinator`、`SceneCoordinator`、三处 `canBeRemovedAsChild()` 删除、`TestSupport.swift`
-   - 行为：`viewCoordinatorIsRemovableOnceRootViewControllerLeavesHierarchy`
-   - 行为：`sceneCoordinatorWhoseWindowNeverLoadedIsRemovable`
-   - 行为：`subclassReturningFalseIsKeptAfterParentTransition`
-   - 行为：`closingRootWindowKeepsSceneThatOverridesRemovability`
-   - 行为：`restoredSceneIsKeptUntilRestorationFinishes`（现有状态恢复测试照常通过）
+2. **`isRemovableFromParent` 取代类型判断**（已完成）—— 改动地图里 `isRemovableFromParent`、`ViewCoordinator`、`SceneCoordinator`、三处 `canBeRemovedAsChild()` 删除、`TestSupport.swift`
+   - 行为：`testViewCoordinatorIsRemovableOnceItsRootViewControllerLeavesTheHierarchy`
+   - 行为：`testSceneCoordinatorWhoseWindowWasNeverLoadedIsRemovableWithoutLoadingIt`
+   - 行为：`testChildThatOverridesRemovabilityIsKeptAfterTheParentsTransition`
+   - 行为：`testClosingTheRootWindowKeepsASceneThatOverridesRemovability`
+   - 行为：`testPruningDoesNotForceLoadView`（原 `testCanBeRemovedAsChildDoesNotForceLoadView` 改名）；状态恢复期间暂缓摘除由现有的 `testRestoredSceneSurvivesPruningBeforeRestorationFinishes` 等测试覆盖
 3. **完成通知与钩子分离** —— 改动地图里观察者表、`finishTransition(for:)`、`completedRoutes()`、`Transition.route(_:on:)`、`Router+Rx.swift`
    - 行为：`completeTransitionOverrideWithoutSuperStillReportsCompletedRoute`
    - 行为：`completedRoutesYieldsRoutesInCompletionOrder`
@@ -733,3 +733,4 @@ trigger(.initial)
 | 2026-12-03 | 测试沿用现有 XCTest 写法 | 测试目标整体是 XCTest，新测试照它的 `test` 前缀命名；落地步骤里的行为名改成实际的测试名。改造成 Swift Testing 与建 `TestingSupport` 库不在本提案范围内 |
 | 2026-12-03 | 确认外部模块无法直接继承 `CoordinatorNode` | 临时测试文件里写 `final class ProbeDirectNodeSubclass: CoordinatorNode { override init() { super.init() } }`，编译报「initializer does not override a designated initializer from its superclass」与「missing argument for parameter 'coder' in call」：外部只看得到标为 unavailable 的 `init?(coder:)`。文件已删 |
 | 2026-12-03 | 记录基线上已有的失败 | `testGlobalPopoverShowsAndCloses` 在 `main` 上两种配置都稳定失败（关闭后 popover 内容视图 2 秒内仍挂在窗口上），与本提案无关，不在这条分支上修 |
+| 2026-12-03 | 「窗口从未加载」的测试改用基于 nib 名的窗口控制器 | 实测不带 nib 创建的 `NSWindowController(window: nil)` 一开始就报告 `isWindowLoaded == true`，没法证明判断过程不加载窗口；改用 `NSWindowController(windowNibName:)`（nib 不存在，也从未读取 `window`） |
