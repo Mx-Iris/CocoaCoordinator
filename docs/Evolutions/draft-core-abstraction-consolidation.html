@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">CocoaCoordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 协调器核心抽象收敛</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-03</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-03</dd></div>
@@ -206,8 +206,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">批准提案</p>
-    <p>本提案属于完整档，状态置为 <code>Accepted</code> 后才开始实现。</p>
+    <p class="callout-title">实现完成，待你看过后收尾</p>
+    <p>两份提案已在本地合进主检出，用 finish-feature 正式收尾时再取号、改为 Implemented。</p>
   </div>
 </section>
 
@@ -624,8 +624,8 @@ open override var isRemovableFromParent: Bool {
         }
     }
 
-    func addCompletedRouteObserver(_ observer: @escaping @MainActor (any Routable) -&gt; Void) -&gt; Int
-    func removeCompletedRouteObserver(withIdentifier identifier: Int)
+    func addCompletedRouteObserver(erasingRouteType observer: @escaping @MainActor (any Routable) -&gt; Void) -&gt; Int
+    package func removeCompletedRouteObserver(withIdentifier identifier: Int)
 }</code></pre>
       <p><code>Coordinator</code> 对外：</p>
 <pre><code>extension Coordinator {
@@ -640,28 +640,30 @@ open override var isRemovableFromParent: Bool {
     /// can subscribe, so it never appears here.
     ///
     public func completedRoutes() -&gt; AsyncStream&lt;Route&gt; {
-        AsyncStream { continuation in
-            let observerIdentifier = addCompletedRouteObserver { route in
-                continuation.yield(route)
-            }
-            continuation.onTermination = { [weak self] _ in
-                Task { @MainActor in
-                    self?.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
-                }
+        let (routeStream, routeContinuation) = AsyncStream.makeStream(of: Route.self)
+        let observerIdentifier = addCompletedRouteObserver { route in
+            routeContinuation.yield(route)
+        }
+        routeContinuation.onTermination = { [weak self] _ in
+            Task { @MainActor in
+                self?.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
             }
         }
+        return routeStream
     }
 
     /// Registers a closure called with every finished route. For RxCocoaCoordinator.
     package func addCompletedRouteObserver(_ observer: @escaping @MainActor (Route) -&gt; Void) -&gt; Int {
-        addCompletedRouteObserver { (route: any Routable) in
-            // Only this coordinator reports routes to its own observers, and it only
-            // ever reports its own `Route`.
-            observer(route as! Route)
-        }
+        addCompletedRouteObserver(erasingRouteType: { route in
+            // Only this coordinator reports to its own observers, and it only ever
+            // reports its own route type.
+            guard let typedRoute = route as? Route else {
+                assertionFailure("A route of another type reached an observer of \(Route.self).")
+                return
+            }
+            observer(typedRoute)
+        })
     }
-
-    package func removeCompletedRouteObserver(withIdentifier identifier: Int)
 }</code></pre>
       <ul>
         <li><code>AsyncStream</code> 用默认的无界缓冲：路由完成的频率由用户操作决定，量很小。</li>
@@ -737,7 +739,8 @@ open override var isRemovableFromParent: Bool {
       <ul>
         <li>两个 init 的参数标签相同、闭包参数个数不同，尾随闭包按个数就能区分；旧闭包仍收到未回退的视图控制器，与现在完全一致。</li>
         <li><code>perform(on:in:with:completion:)</code>（<code>TransitionProtocol</code> 的要求）签名不变：照旧建 <code>CompletionGuard</code>，再用传入的两个控制器和 options 构造 <code>Context</code>，以 <code>{ completionGuard.fulfill() }</code> 作为非可选 completion 调用闭包。</li>
-        <li><code>.multiple</code> 与 <code>transition(to:in:)</code> 的回退分支向下一段传 <code>context.windowController</code> 与 <code>context.providedViewController</code>（未回退的原值），保证后续每一段仍在自己执行时才回退。</li>
+        <li><code>.multiple</code> 与 <code>transition(to:in:)</code> 的回退分支经 internal 的 <code>perform(in context: Context, completion:)</code> 执行下一段，它向下传 <code>context.windowController</code> 与 <code>context.providedViewController</code>（未回退的原值），保证后续每一段仍在自己执行时才回退。</li>
+        <li><code>presentables</code> 由私有存储加公开计算属性改为 <code>public let</code>。</li>
         <li>改写后的工厂示例：</li>
       </ul>
 <pre><code>public static func present(_ presentable: any ViewPresentable, mode: NSViewController.PresentationMode) -&gt; Self {
@@ -1040,49 +1043,50 @@ trigger(.initial)</code></pre>
   <h2>落地步骤</h2>
   <p>每一步都要在两种配置下构建并测试通过：普通配置与 <code>--traits StateRestoration</code>。</p>
   <ol>
-    <li><strong>新增 <code>CoordinatorNode</code>，树迁入基类</strong> —— 改动地图里 <code>CoordinatorNode</code>（树部分）、<code>Coordinating</code>（父类约束、删树要求）、<code>Coordinator</code>（改继承）
+    <li><strong>新增 <code>CoordinatorNode</code>，树迁入基类</strong>（已完成）—— 改动地图里 <code>CoordinatorNode</code>（树部分）、<code>Coordinating</code>（父类约束、删树要求）、<code>Coordinator</code>（改继承）
       <ul>
-        <li>行为：<code>addChildSetsParentWithoutCallingRegisterParent</code></li>
-        <li>行为：<code>removeChildClearsChildParentAndItsSubtree</code>（现有树测试全部照常通过）</li>
-        <li>行为：<code>deprecatedRegisterParentStillSetsParent</code></li>
-        <li>检查点：在测试目标里确认无法直接继承 <code>CoordinatorNode</code>（写一个不参与构建的说明，或以编译失败的片段记录在决策日志），并确认 <code>any Coordinating&lt;Route, Transition&gt;</code> 照常可用。</li>
+        <li>行为：<code>testAddChildMakesTheParentTheChildsParent</code></li>
+        <li>行为：<code>testRemoveChildClearsTheChildsParentAndItsSubtree</code>（现有树测试全部照常通过）</li>
+        <li>行为：<code>testDeprecatedRegisterParentStillSetsTheParent</code></li>
+        <li>行为：<code>testConstrainedCoordinatingExistentialExposesTheTree</code></li>
+        <li>检查点：外部模块无法直接继承 <code>CoordinatorNode</code>——已用临时测试文件实测，结论记入决策日志。</li>
       </ul></li>
-    <li><strong><code>isRemovableFromParent</code> 取代类型判断</strong> —— 改动地图里 <code>isRemovableFromParent</code>、<code>ViewCoordinator</code>、<code>SceneCoordinator</code>、三处 <code>canBeRemovedAsChild()</code> 删除、<code>TestSupport.swift</code>
+    <li><strong><code>isRemovableFromParent</code> 取代类型判断</strong>（已完成）—— 改动地图里 <code>isRemovableFromParent</code>、<code>ViewCoordinator</code>、<code>SceneCoordinator</code>、三处 <code>canBeRemovedAsChild()</code> 删除、<code>TestSupport.swift</code>
       <ul>
-        <li>行为：<code>viewCoordinatorIsRemovableOnceRootViewControllerLeavesHierarchy</code></li>
-        <li>行为：<code>sceneCoordinatorWhoseWindowNeverLoadedIsRemovable</code></li>
-        <li>行为：<code>subclassReturningFalseIsKeptAfterParentTransition</code></li>
-        <li>行为：<code>closingRootWindowKeepsSceneThatOverridesRemovability</code></li>
-        <li>行为：<code>restoredSceneIsKeptUntilRestorationFinishes</code>（现有状态恢复测试照常通过）</li>
+        <li>行为：<code>testViewCoordinatorIsRemovableOnceItsRootViewControllerLeavesTheHierarchy</code></li>
+        <li>行为：<code>testSceneCoordinatorWhoseWindowWasNeverLoadedIsRemovableWithoutLoadingIt</code></li>
+        <li>行为：<code>testChildThatOverridesRemovabilityIsKeptAfterTheParentsTransition</code></li>
+        <li>行为：<code>testClosingTheRootWindowKeepsASceneThatOverridesRemovability</code></li>
+        <li>行为：<code>testPruningDoesNotForceLoadView</code>（原 <code>testCanBeRemovedAsChildDoesNotForceLoadView</code> 改名）；状态恢复期间暂缓摘除由现有的 <code>testRestoredSceneSurvivesPruningBeforeRestorationFinishes</code> 等测试覆盖</li>
       </ul></li>
-    <li><strong>完成通知与钩子分离</strong> —— 改动地图里观察者表、<code>finishTransition(for:)</code>、<code>completedRoutes()</code>、<code>Transition.route(_:on:)</code>、<code>Router+Rx.swift</code>
+    <li><strong>完成通知与钩子分离</strong>（已完成）—— 改动地图里观察者表、<code>finishTransition(for:)</code>、<code>completedRoutes()</code>、<code>Transition.route(_:on:)</code>、<code>Router+Rx.swift</code>
       <ul>
-        <li>行为：<code>completeTransitionOverrideWithoutSuperStillReportsCompletedRoute</code></li>
-        <li>行为：<code>completedRoutesYieldsRoutesInCompletionOrder</code></li>
-        <li>行为：<code>completedRoutesStopsReceivingAfterConsumerTaskIsCancelled</code></li>
-        <li>行为：<code>routeTransitionReportsCompletionOnRoutedCoordinator</code></li>
-        <li>行为：<code>initialRouteReachesCompleteTransitionHook</code></li>
-        <li>RxCocoaCoordinator 没有测试目标，以构建通过为准。</li>
+        <li>行为：<code>testCompleteTransitionOverrideWithoutSuperStillReportsTheRouteToObservers</code>（钩子先于观察者）</li>
+        <li>行为：<code>testCompletedRoutesYieldsEachFinishedRouteInOrder</code></li>
+        <li>行为：<code>testRemovedCompletedRouteObserverIsNoLongerCalled</code></li>
+        <li>行为：<code>testRouteTransitionReportsCompletionOnTheRoutedCoordinator</code></li>
+        <li>行为：<code>testInitialRouteReachesTheCompleteTransitionHook</code>；原 <code>testInitialRouteCompletesAfterTransitionCompletion</code> 改用观察者注册</li>
+        <li>RxCocoaCoordinator 没有测试目标，以整个包构建通过为准。</li>
       </ul></li>
-    <li><strong><code>Transition.Context</code></strong> —— 改动地图里 <code>Transition.swift</code> 与全部 <code>Transition+*.swift</code>
+    <li><strong><code>Transition.Context</code></strong>（已完成）—— 改动地图里 <code>Transition.swift</code> 与全部 <code>Transition+*.swift</code>
       <ul>
-        <li>行为：<code>contextViewControllerFallsBackToContentViewControllerWhenRead</code></li>
-        <li>行为：<code>multipleChainStepSeesContentViewControllerInstalledByEarlierStep</code></li>
-        <li>行为：<code>deprecatedPerformClosureReceivesViewControllerWithoutFallback</code></li>
-        <li>行为：<code>droppedCompletionInContextClosureIsStillReported</code></li>
-        <li>检查点：库的构建零废弃警告。</li>
+        <li>行为：<code>testContextViewControllerFallsBackToTheWindowControllersContent</code></li>
+        <li>行为：<code>testMultipleChainStepSeesTheContentViewControllerAnEarlierStepInstalled</code></li>
+        <li>行为：<code>testDeprecatedPerformClosureReceivesTheViewControllerWithoutFallback</code></li>
+        <li>行为：<code>testCompletionGuardReportsDroppedCompletion</code> 与 <code>testCompletionGuardReportsDoubleCall</code> 改用新闭包后照常通过</li>
+        <li>检查点：库的构建零废弃警告（已确认，两种配置都是）。</li>
       </ul></li>
-    <li><strong><code>Router</code> 以 <code>trigger</code> 为要求</strong> —— 改动地图里 <code>Router</code>、<code>RedirectionRouter</code>、<code>Coordinator</code> 的 <code>trigger</code> / <code>contextTrigger</code>、<code>TransitionPerformer</code>、<code>TransitionContext.swift</code>、<code>TestSupport.swift</code>
+    <li><strong><code>Router</code> 以 <code>trigger</code> 为要求</strong>（已完成）—— 改动地图里 <code>Router</code>、<code>RedirectionRouter</code>、<code>Coordinator</code> 的 <code>trigger</code> / <code>contextTrigger</code>、<code>TransitionPerformer</code>、<code>TransitionContext.swift</code>、<code>TestSupport.swift</code>
       <ul>
-        <li>行为：<code>coordinatorTriggerRunsTransitionAndCallsCompletion</code></li>
-        <li>行为：<code>routerImplementingOnlyContextTriggerStillTriggers</code></li>
-        <li>行为：<code>routerImplementingOnlyTriggerAnswersContextTriggerWithEmptyContext</code></li>
-        <li>行为：<code>triggerAndWaitReturnsAfterTransitionCompletes</code></li>
-        <li>行为：<code>triggerAndWaitResumesOnceWhenRouterCallsCompletionTwice</code></li>
-        <li>行为：<code>redirectionRouterForwardsTriggerToParentRoute</code></li>
-        <li>检查点：验证「尚未验证」里关于废弃默认实现与废弃遵循的两条推测；库的构建零警告，只实现 <code>contextTrigger</code> 的测试替身在遵循处出现预期的废弃警告。</li>
+        <li>行为：<code>testCoordinatorTriggerRunsTheTransitionAndCallsTheCompletion</code></li>
+        <li>行为：<code>testRouterImplementingOnlyContextTriggerStillTriggers</code></li>
+        <li>行为：<code>testRouterImplementingOnlyTriggerAnswersContextTriggerWithAnEmptyContext</code></li>
+        <li>行为：<code>testTriggerAndWaitReturnsAfterTheTransitionCompletes</code></li>
+        <li>行为：<code>testTriggerAndWaitReturnsOnceWhenTheRouterCallsItsCompletionTwice</code></li>
+        <li>行为：<code>testRedirectionRouterTriggersTheMappedRouteOnTheParent</code></li>
+        <li>检查点：两条推测都已实测成立，结论记入决策日志。</li>
       </ul></li>
-    <li><strong>文档</strong> —— 改动地图里 <code>CLAUDE.md</code>、<code>README.md</code>
+    <li><strong>文档</strong>（已完成）—— 改动地图里 <code>CLAUDE.md</code>、<code>README.md</code>
       <ul>
         <li>行为：README 里的每段示例代码都能对照新 API 编译（人工核对）。</li>
       </ul></li>
@@ -1099,7 +1103,7 @@ trigger(.initial)</code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：用户批准，开始实现</summary>
+    <summary>20 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -1114,6 +1118,17 @@ trigger(.initial)</code></pre>
           <tr><td class="numeric">2026-12-03</td><td><code>trigger</code> 便捷重载从四个减到三个</td><td>协议要求不能带默认参数，无法合成一个方法；只删与 <code>trigger(_:completion:)</code> 重叠的 <code>trigger(_:)</code></td></tr>
           <tr><td class="numeric">2026-12-03</td><td>关窗剪枝改为遵从 <code>isRemovableFromParent</code></td><td>让子类覆盖在关窗时同样生效，摘除规则只有一个入口</td></tr>
           <tr><td class="numeric">2026-12-03</td><td>用户批准，开始实现</td><td>状态改为 Accepted，在 <code>feature/core-abstraction-consolidation</code> 上实现</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>开始实现</td><td>状态改为 In Progress</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>测试沿用现有 XCTest 写法</td><td>测试目标整体是 XCTest，新测试照它的 <code>test</code> 前缀命名；落地步骤里的行为名改成实际的测试名。改造成 Swift Testing 与建 <code>TestingSupport</code> 库不在本提案范围内</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>确认外部模块无法直接继承 <code>CoordinatorNode</code></td><td>临时测试文件里写 <code>final class ProbeDirectNodeSubclass: CoordinatorNode { override init() { super.init() } }</code>，编译报「initializer does not override a designated initializer from its superclass」与「missing argument for parameter 'coder' in call」：外部只看得到标为 unavailable 的 <code>init?(coder:)</code>。文件已删</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>记录基线上已有的失败</td><td><code>testGlobalPopoverShowsAndCloses</code> 在 <code>main</code> 上两种配置都稳定失败（关闭后 popover 内容视图 2 秒内仍挂在窗口上），与本提案无关，不在这条分支上修</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>「窗口从未加载」的测试改用基于 nib 名的窗口控制器</td><td>实测不带 nib 创建的 <code>NSWindowController(window: nil)</code> 一开始就报告 <code>isWindowLoaded == true</code>，没法证明判断过程不加载窗口；改用 <code>NSWindowController(windowNibName:)</code>（nib 不存在，也从未读取 <code>window</code>）</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>观察者的增删拆成两层，<code>completedRoutes()</code> 用 <code>AsyncStream.makeStream</code></td><td><code>CoordinatorNode</code> 存类型擦除的观察者（<code>addCompletedRouteObserver(erasingRouteType:)</code>、<code>package</code> 的 <code>removeCompletedRouteObserver(withIdentifier:)</code>），<code>Coordinator</code> 提供按 <code>Route</code> 类型的 <code>package</code> 注册方法，两者用不同标签避免重载歧义。第 3 步计划里的「消费任务取消后不再接收」从外部观察不到（只体现在观察者表里），改为测试「移除观察者后不再被调用」</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td><code>.multiple</code> 与回退分支经 internal 的 <code>perform(in:completion:)</code> 传递上下文</td><td>它把 <code>Context</code> 里未回退的视图控制器原样交给下一段，比在每处展开三个字段更不容易写错；<code>presentables</code> 也由私有存储加计算属性改为 <code>public let</code></td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>「尚未验证」里关于废弃默认实现与废弃遵循的推测实测成立</td><td>两种配置下库与 RxCocoaCoordinator 的构建零警告：在已废弃的默认 <code>trigger</code> 体内调用已废弃的 <code>contextTrigger</code> 要求不报警，<code>@available(*, deprecated) extension Coordinator: TransitionPerformer {}</code> 也不报警；只实现 <code>contextTrigger</code> 的测试替身在遵循处收到「deprecated default implementation is used to satisfy instance method 'trigger(_:with:completion:)' required by protocol 'Router'」，提示文字就是迁移方法</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>详细设计里的观察者 API 改成实际写法</td><td>与第 3 步的决策一致：类型擦除的注册方法带 <code>erasingRouteType:</code> 标签，<code>completedRoutes()</code> 用 <code>makeStream</code>，按 <code>Route</code> 转换失败时 <code>assertionFailure</code> 而不是强制转换</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>收尾判断：不另写使用指南或实现说明</td><td><code>isRemovableFromParent</code> 的覆盖契约（不得有副作用、关窗时同样遵从）与 <code>Router</code> 两个要求互相转发的陷阱已写进 README 与 <code>CLAUDE.md</code> 的不变量，篇幅不足以单独成文。<code>CoordinatorNode</code> 是类型名，不是需要登记的术语，项目也没有术语表</td></tr>
+          <tr><td class="numeric">2026-12-03</td><td>实现完成，待用户看过后收尾</td><td>六步全部完成；两种配置下除基线已有的 <code>testGlobalPopoverShowsAndCloses</code> 外全部通过，库与 RxCocoaCoordinator 构建零警告</td></tr>
         </tbody>
       </table>
       </div>
