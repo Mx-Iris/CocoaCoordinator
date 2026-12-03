@@ -3,28 +3,28 @@
 import AppKit
 
 extension Transition where ViewController: NSViewController {
-    public static func presentOnRoot(_ presentable: any ViewPresentable, mode: NSViewController.PresentationMode) -> Self {
+    public static func presentOnRoot(_ presentable: any ViewPresentable, mode: ViewPresentationMode) -> Self {
         Self(presentables: [presentable]) { context, completion in
             guard let presentingViewController = context.viewController else {
                 logger.warning("presentOnRoot transition performed without a view controller context.")
                 completion()
                 return
             }
-            presentingViewController.present(onRoot: true, presentable.viewController, mode: mode, options: context.options) {
+            presentingViewController.presentForTransition(presentable.viewController, mode: mode, onRoot: true) {
                 presentable.notifyPresented(from: presentingViewController)
                 completion()
             }
         }
     }
 
-    public static func present(_ presentable: any ViewPresentable, mode: NSViewController.PresentationMode) -> Self {
+    public static func present(_ presentable: any ViewPresentable, mode: ViewPresentationMode) -> Self {
         Self(presentables: [presentable]) { context, completion in
             guard let presentingViewController = context.viewController else {
                 logger.warning("present transition performed without a view controller context.")
                 completion()
                 return
             }
-            presentingViewController.present(onRoot: false, presentable.viewController, mode: mode, options: context.options) {
+            presentingViewController.presentForTransition(presentable.viewController, mode: mode, onRoot: false) {
                 presentable.notifyPresented(from: presentingViewController)
                 completion()
             }
@@ -37,7 +37,7 @@ extension Transition where ViewController: NSViewController {
                 completion()
                 return
             }
-            dismissingViewController.dismiss(toRoot: true, completion: completion)
+            dismissingViewController.dismissForTransition(toRoot: true, completion: completion)
         }
     }
 
@@ -47,7 +47,7 @@ extension Transition where ViewController: NSViewController {
                 completion()
                 return
             }
-            dismissingViewController.dismiss(toRoot: false, completion: completion)
+            dismissingViewController.dismissForTransition(toRoot: false, completion: completion)
         }
     }
 }

@@ -1,6 +1,6 @@
 # Draft - 公开 API 细节清理与 Rx 扩展对齐
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-03
 - **最后更新**: 2026-12-03
@@ -433,11 +433,11 @@ return .route(.present, on: mainCoordinator)
 
 前提：关联提案已经落地（工厂用 `Transition.Context` 写法，Rx 的 relay 已接入观察者注册）。每一步都要在普通配置与 `--traits StateRestoration` 下构建并测试通过，库的构建零警告。
 
-1. **`ViewPresentationMode` 与 internal 的呈现 / 关闭方法** —— 改动地图里 `ViewPresentationMode`、`NSViewController+Transition.swift` 两行、`Transition+Init.swift` 的四个工厂、`setRoot(for:)`
-   - 行为：`deprecatedAsSheetSpellingProducesSheetMode`
-   - 行为：`popoverModeDefaultsToTransientBehavior`
-   - 行为：`presentModalWindowModePresentsFromTopmostViewController`（沿用现有「最近呈现的那个」测试，改用新拼写）
-   - 行为：`deprecatedPresentOnRootForwardsToTransitionImplementation`
+1. **`ViewPresentationMode` 与 internal 的呈现 / 关闭方法**（已完成）—— 改动地图里 `ViewPresentationMode`、`NSViewController+Transition.swift` 两行、`Transition+Init.swift` 的四个工厂、`setRoot(for:)`
+   - 行为：`testAnimatorModePresentsFromTheMostRecentlyPresentedViewController`
+   - 行为：`testPresentOnRootPresentsFromTheRootEvenWhenItAlreadyPresents`
+   - 行为：`testDeprecatedPresentationSpellingsStillPresent`（旧类型名、旧 `.animator(animator:)` 拼写与废弃的 `present(onRoot:)`）
+   - 行为：`testDismissToRootDismissesAllPresentedViewControllers` 与 `testDismissTargetsTheMostRecentlyPresentedViewController` 改经 `dismissToRoot()` / `dismiss()` 转场验证，不再直接调用废弃方法
 2. **`embed` / `transition(to:in:)` 的两组重载** —— 改动地图里 `Container.swift`、`Transition+Embed.swift`
    - 行为：`embedInViewUsesOwningViewControllerAsParent`
    - 行为：`embedInViewControllerAddsChildAndPinsItsView`
@@ -475,3 +475,5 @@ return .route(.present, on: mainCoordinator)
 | 2026-12-03 | 不改 `rootViewController` 的可写性 | CodeOrganizer 依赖它的 setter，可写本身不导致错误；撤回评审里的这条建议 |
 | 2026-12-03 | 单窗口关闭 popover 用新名字 `closePopoverInContextWindow()` | 同名的受约束重载会悄悄改变现有 `.closePopover()` 调用的行为 |
 | 2026-12-03 | 用户批准，排在关联提案之后实现 | 状态改为 Accepted；依赖关联提案的 `Transition.Context` 与完成观察入口，所以从它的功能分支切出 |
+| 2026-12-03 | 开始实现 | 状态改为 In Progress，分支从 `feature/core-abstraction-consolidation` 切出 |
+| 2026-12-03 | 测试沿用现有 XCTest 写法，「popover 默认 `.transient`」不单独测试 | 与关联提案相同，新测试照 `test` 前缀命名、行为名改成实际测试名。`present(_:asPopoverRelativeTo:…)` 创建的 `NSPopover` 拿不到，默认值只能从签名上看出，改为测试呈现的来源（最近呈现者 / 根）与旧拼写的转发 |

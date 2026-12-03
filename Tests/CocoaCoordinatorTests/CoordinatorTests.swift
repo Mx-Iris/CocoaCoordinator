@@ -237,7 +237,7 @@ final class CoordinatorTests: XCTestCase {
 
     func testPresentWithNilContextStillCallsCompletion() {
         var completed = false
-        BasicViewTransition.present(TestViewController(), mode: .asSheet).perform(on: nil, in: nil, with: .default) {
+        BasicViewTransition.present(TestViewController(), mode: .sheet).perform(on: nil, in: nil, with: .default) {
             completed = true
         }
         XCTAssertTrue(completed)
@@ -452,7 +452,7 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertEqual(firstPresented.presentedViewControllers?.count, 1)
 
         var completed = false
-        rootViewController.dismiss(toRoot: true) { completed = true }
+        BasicViewTransition.dismissToRoot().perform(on: nil, in: rootViewController, with: .default) { completed = true }
 
         XCTAssertTrue(completed)
         XCTAssertEqual(rootViewController.presentedViewControllers?.count ?? 0, 0)
@@ -775,6 +775,50 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertEqual(panelCompletionCount, 1)
     }
 
+    // MARK: Presentation modes
+
+    func testAnimatorModePresentsFromTheMostRecentlyPresentedViewController() {
+        let rootViewController = TestViewController()
+        let earlierPresented = TestViewController()
+        let newlyPresented = TestViewController()
+        let animator = TestPresentationAnimator()
+        rootViewController.present(earlierPresented, animator: animator)
+
+        BasicViewTransition.present(newlyPresented, mode: .animator(animator)).perform(on: nil, in: rootViewController, with: .default, completion: nil)
+
+        XCTAssertTrue(newlyPresented.presentingViewController === earlierPresented)
+    }
+
+    func testPresentOnRootPresentsFromTheRootEvenWhenItAlreadyPresents() {
+        let rootViewController = TestViewController()
+        let earlierPresented = TestViewController()
+        let newlyPresented = TestViewController()
+        let animator = TestPresentationAnimator()
+        rootViewController.present(earlierPresented, animator: animator)
+
+        BasicViewTransition.presentOnRoot(newlyPresented, mode: .animator(animator)).perform(on: nil, in: rootViewController, with: .default, completion: nil)
+
+        XCTAssertTrue(newlyPresented.presentingViewController === rootViewController)
+    }
+
+    /// Uses the deprecated spellings on purpose; the deprecation keeps them from warning.
+    @available(*, deprecated)
+    func testDeprecatedPresentationSpellingsStillPresent() {
+        let rootViewController = TestViewController()
+        let presentedThroughTransition = TestViewController()
+        let presentedDirectly = TestViewController()
+        let animator = TestPresentationAnimator()
+
+        let legacyMode: NSViewController.PresentationMode = .animator(animator: animator)
+        BasicViewTransition.present(presentedThroughTransition, mode: legacyMode).perform(on: nil, in: rootViewController, with: .default, completion: nil)
+        var completed = false
+        rootViewController.present(onRoot: true, presentedDirectly, mode: .animator(animator: animator)) { completed = true }
+
+        XCTAssertTrue(presentedThroughTransition.presentingViewController === rootViewController)
+        XCTAssertTrue(presentedDirectly.presentingViewController === rootViewController)
+        XCTAssertTrue(completed)
+    }
+
     // MARK: AppKit semantics corrections
 
     /// AppKit allows several simultaneous presentations, so `presentedViewControllers`
@@ -791,7 +835,7 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertEqual(rootViewController.presentedViewControllers?.count, 2)
 
         var completed = false
-        rootViewController.dismiss(toRoot: false) { completed = true }
+        BasicViewTransition.dismiss().perform(on: nil, in: rootViewController, with: .default) { completed = true }
 
         XCTAssertTrue(completed)
         let remainingPresented = rootViewController.presentedViewControllers ?? []

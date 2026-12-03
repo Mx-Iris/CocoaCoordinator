@@ -39,7 +39,7 @@ extension ViewPresentable {
         // `view.superview` and `presentingViewController` are all nil already. What it
         // does *not* touch is whatever that root itself presented — those stay attached
         // to a controller that no longer belongs to any window, so dismiss them here.
-        previousRoot?.dismiss(toRoot: true, completion: nil)
+        previousRoot?.dismissForTransition(toRoot: true) {}
     }
 }
 

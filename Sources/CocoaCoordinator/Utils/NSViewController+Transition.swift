@@ -3,22 +3,8 @@
 import AppKit
 
 extension NSViewController {
-    ///
-    /// How a view controller is presented.
-    ///
-    /// - Note:
-    ///     There is deliberately no case wrapping `NSViewController.transition(from:to:)`.
-    ///     That API swaps two *children* of a container and requires both to already be
-    ///     children of the receiver, which presentation never satisfies — it raises
-    ///     `NSInternalInconsistencyException: We must be the parent of toViewController`.
-    ///     Use `Transition.transition(to:in:options:)` for container-internal swaps.
-    ///
-    public enum PresentationMode {
-        case asModalWindow
-        case asSheet
-        case asPopover(relativeToRect: NSRect, ofView: NSView, preferredEdge: NSRectEdge, behavior: NSPopover.Behavior)
-        case animator(animator: NSViewControllerPresentationAnimator)
-    }
+    @available(*, deprecated, renamed: "ViewPresentationMode")
+    public typealias PresentationMode = ViewPresentationMode
 
     ///
     /// The most recently presented view controller reachable from the receiver.
@@ -34,27 +20,33 @@ extension NSViewController {
     }
 
     ///
-    /// - Parameter transitionOptions:
-    ///     Currently ignored. AppKit does not allow the presentation animations of
-    ///     sheets, popovers or modal windows to be disabled, and a custom animator
-    ///     controls its own timing.
+    /// Presents `viewController` from the receiver, or from the most recently
+    /// presented view controller above it, in the given mode.
     ///
-    public func present(onRoot: Bool, _ viewController: NSViewController, mode: PresentationMode, options transitionOptions: CocoaCoordinator.TransitionOptions = .default, completion: PresentationHandler?) {
+    /// There is no options parameter: AppKit does not allow the presentation
+    /// animations of sheets, popovers or modal windows to be disabled or retimed, and
+    /// a custom animator controls its own timing.
+    ///
+    func presentForTransition(_ viewController: NSViewController, mode: ViewPresentationMode, onRoot: Bool, completion: () -> Void) {
         let presentingViewController = onRoot ? self : mostRecentlyPresentedViewController
-        switch mode {
-        case .asSheet:
+        switch mode.kind {
+        case .sheet:
             presentingViewController.presentAsSheet(viewController)
-        case .asModalWindow:
+        case .modalWindow:
             presentingViewController.presentAsModalWindow(viewController)
-        case let .asPopover(positioningRect, positioningView, preferredEdge, behavior):
+        case let .popover(positioningRect, positioningView, preferredEdge, behavior):
             presentingViewController.present(viewController, asPopoverRelativeTo: positioningRect, of: positioningView, preferredEdge: preferredEdge, behavior: behavior)
         case let .animator(animator):
             presentingViewController.present(viewController, animator: animator)
         }
-        completion?()
+        completion()
     }
 
-    public func dismiss(toRoot: Bool, completion: PresentationHandler?) {
+    ///
+    /// Dismisses the most recently presented view controller above the receiver, or,
+    /// with `toRoot`, everything the receiver presented, deepest first.
+    ///
+    func dismissForTransition(toRoot: Bool, completion: () -> Void) {
         if toRoot {
             dismissPresentedViewControllersRecursively()
         } else {
@@ -63,7 +55,7 @@ extension NSViewController {
             let topmostViewController = mostRecentlyPresentedViewController
             topmostViewController.presentingViewController?.dismiss(topmostViewController)
         }
-        completion?()
+        completion()
     }
 
     private func dismissPresentedViewControllersRecursively() {
@@ -71,6 +63,28 @@ extension NSViewController {
         for presentedViewController in currentlyPresentedViewControllers {
             presentedViewController.dismissPresentedViewControllersRecursively()
             dismiss(presentedViewController)
+        }
+    }
+
+    // MARK: Deprecated
+
+    ///
+    /// - Parameter transitionOptions:
+    ///     Ignored. AppKit does not allow the presentation animations of sheets,
+    ///     popovers or modal windows to be disabled, and a custom animator controls
+    ///     its own timing.
+    ///
+    @available(*, deprecated, message: "An implementation detail of the present and presentOnRoot transitions; use those transitions instead.")
+    public func present(onRoot: Bool, _ viewController: NSViewController, mode: ViewPresentationMode, options transitionOptions: CocoaCoordinator.TransitionOptions = .default, completion: PresentationHandler?) {
+        presentForTransition(viewController, mode: mode, onRoot: onRoot) {
+            completion?()
+        }
+    }
+
+    @available(*, deprecated, message: "An implementation detail of the dismiss and dismissToRoot transitions; use those transitions instead.")
+    public func dismiss(toRoot: Bool, completion: PresentationHandler?) {
+        dismissForTransition(toRoot: toRoot) {
+            completion?()
         }
     }
 }
