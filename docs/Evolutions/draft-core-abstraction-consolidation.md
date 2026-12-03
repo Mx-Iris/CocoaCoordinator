@@ -358,8 +358,8 @@ extension CoordinatorNode {
         }
     }
 
-    func addCompletedRouteObserver(_ observer: @escaping @MainActor (any Routable) -> Void) -> Int
-    func removeCompletedRouteObserver(withIdentifier identifier: Int)
+    func addCompletedRouteObserver(erasingRouteType observer: @escaping @MainActor (any Routable) -> Void) -> Int
+    package func removeCompletedRouteObserver(withIdentifier identifier: Int)
 }
 ```
 
@@ -378,28 +378,30 @@ extension Coordinator {
     /// can subscribe, so it never appears here.
     ///
     public func completedRoutes() -> AsyncStream<Route> {
-        AsyncStream { continuation in
-            let observerIdentifier = addCompletedRouteObserver { route in
-                continuation.yield(route)
-            }
-            continuation.onTermination = { [weak self] _ in
-                Task { @MainActor in
-                    self?.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
-                }
+        let (routeStream, routeContinuation) = AsyncStream.makeStream(of: Route.self)
+        let observerIdentifier = addCompletedRouteObserver { route in
+            routeContinuation.yield(route)
+        }
+        routeContinuation.onTermination = { [weak self] _ in
+            Task { @MainActor in
+                self?.removeCompletedRouteObserver(withIdentifier: observerIdentifier)
             }
         }
+        return routeStream
     }
 
     /// Registers a closure called with every finished route. For RxCocoaCoordinator.
     package func addCompletedRouteObserver(_ observer: @escaping @MainActor (Route) -> Void) -> Int {
-        addCompletedRouteObserver { (route: any Routable) in
-            // Only this coordinator reports routes to its own observers, and it only
-            // ever reports its own `Route`.
-            observer(route as! Route)
-        }
+        addCompletedRouteObserver(erasingRouteType: { route in
+            // Only this coordinator reports to its own observers, and it only ever
+            // reports its own route type.
+            guard let typedRoute = route as? Route else {
+                assertionFailure("A route of another type reached an observer of \(Route.self).")
+                return
+            }
+            observer(typedRoute)
+        })
     }
-
-    package func removeCompletedRouteObserver(withIdentifier identifier: Int)
 }
 ```
 
@@ -474,7 +476,8 @@ extension Transition {
 
 - 两个 init 的参数标签相同、闭包参数个数不同，尾随闭包按个数就能区分；旧闭包仍收到未回退的视图控制器，与现在完全一致。
 - `perform(on:in:with:completion:)`（`TransitionProtocol` 的要求）签名不变：照旧建 `CompletionGuard`，再用传入的两个控制器和 options 构造 `Context`，以 `{ completionGuard.fulfill() }` 作为非可选 completion 调用闭包。
-- `.multiple` 与 `transition(to:in:)` 的回退分支向下一段传 `context.windowController` 与 `context.providedViewController`（未回退的原值），保证后续每一段仍在自己执行时才回退。
+- `.multiple` 与 `transition(to:in:)` 的回退分支经 internal 的 `perform(in context: Context, completion:)` 执行下一段，它向下传 `context.windowController` 与 `context.providedViewController`（未回退的原值），保证后续每一段仍在自己执行时才回退。
+- `presentables` 由私有存储加公开计算属性改为 `public let`。
 - 改写后的工厂示例：
 
 ```swift
@@ -708,7 +711,7 @@ trigger(.initial)
    - 行为：`testTriggerAndWaitReturnsOnceWhenTheRouterCallsItsCompletionTwice`
    - 行为：`testRedirectionRouterTriggersTheMappedRouteOnTheParent`
    - 检查点：两条推测都已实测成立，结论记入决策日志。
-6. **文档** —— 改动地图里 `CLAUDE.md`、`README.md`
+6. **文档**（已完成）—— 改动地图里 `CLAUDE.md`、`README.md`
    - 行为：README 里的每段示例代码都能对照新 API 编译（人工核对）。
 
 **收尾时必须判断两件事**（判断结果写进决策日志，不允许沉默跳过）：
@@ -737,3 +740,6 @@ trigger(.initial)
 | 2026-12-03 | 观察者的增删拆成两层，`completedRoutes()` 用 `AsyncStream.makeStream` | `CoordinatorNode` 存类型擦除的观察者（`addCompletedRouteObserver(erasingRouteType:)`、`package` 的 `removeCompletedRouteObserver(withIdentifier:)`），`Coordinator` 提供按 `Route` 类型的 `package` 注册方法，两者用不同标签避免重载歧义。第 3 步计划里的「消费任务取消后不再接收」从外部观察不到（只体现在观察者表里），改为测试「移除观察者后不再被调用」 |
 | 2026-12-03 | `.multiple` 与回退分支经 internal 的 `perform(in:completion:)` 传递上下文 | 它把 `Context` 里未回退的视图控制器原样交给下一段，比在每处展开三个字段更不容易写错；`presentables` 也由私有存储加计算属性改为 `public let` |
 | 2026-12-03 | 「尚未验证」里关于废弃默认实现与废弃遵循的推测实测成立 | 两种配置下库与 RxCocoaCoordinator 的构建零警告：在已废弃的默认 `trigger` 体内调用已废弃的 `contextTrigger` 要求不报警，`@available(*, deprecated) extension Coordinator: TransitionPerformer {}` 也不报警；只实现 `contextTrigger` 的测试替身在遵循处收到「deprecated default implementation is used to satisfy instance method 'trigger(_:with:completion:)' required by protocol 'Router'」，提示文字就是迁移方法 |
+| 2026-12-03 | 详细设计里的观察者 API 改成实际写法 | 与第 3 步的决策一致：类型擦除的注册方法带 `erasingRouteType:` 标签，`completedRoutes()` 用 `makeStream`，按 `Route` 转换失败时 `assertionFailure` 而不是强制转换 |
+| 2026-12-03 | 收尾判断：不另写使用指南或实现说明 | `isRemovableFromParent` 的覆盖契约（不得有副作用、关窗时同样遵从）与 `Router` 两个要求互相转发的陷阱已写进 README 与 `CLAUDE.md` 的不变量，篇幅不足以单独成文。`CoordinatorNode` 是类型名，不是需要登记的术语，项目也没有术语表 |
+| 2026-12-03 | 实现完成，待用户看过后收尾 | 六步全部完成；两种配置下除基线已有的 `testGlobalPopoverShowsAndCloses` 外全部通过，库与 RxCocoaCoordinator 构建零警告 |

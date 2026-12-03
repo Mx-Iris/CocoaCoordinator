@@ -47,11 +47,30 @@ let router: any Router<HomeRoute> = homeCoordinator
 router.trigger(.settings)
 ```
 
+From async code, `triggerAndWait` returns once the transition has finished, animations included:
+
+```swift
+await router.triggerAndWait(.settings)
+```
+
+A custom router implements `trigger(_:with:completion:)`. Routers written against the older `contextTrigger(_:with:completion:)` requirement keep working; the compiler warns at their conformance and names the method to implement instead.
+
+To follow the routes a coordinator finishes from outside it, iterate `completedRoutes()`:
+
+```swift
+for await route in homeCoordinator.completedRoutes() {
+    analytics.record(route)
+}
+```
+
 ### Lifecycle guarantees
 
 - Every transition completion fires exactly once on every path; violations are caught by an internal guard (assertion in DEBUG).
 - Child coordinators contained in a transition's presentables are added automatically and pruned automatically once their views/windows leave the screen. Routing to a coordinator that conforms to `Presentable` includes that coordinator in the routed transition automatically.
-- A `SceneCoordinator` detaches itself as soon as its window closes, rather than waiting for the next transition to notice. Override `rootWindowWillClose()` to opt out.
+- Whether a coordinator may be pruned is its own `isRemovableFromParent`. Override it to keep a coordinator whose content is off screen on purpose, such as a window hidden for reuse; the override must not load views or windows.
+- A `SceneCoordinator` detaches itself as soon as its window closes, rather than waiting for the next transition to notice — unless its `isRemovableFromParent` says otherwise. Override `rootWindowWillClose()` to opt out entirely.
+- `completeTransition(for:)` is a hook that does nothing by default; overrides do not need to call `super`. `completedRoutes()` and the Rx `didCompleteTransition()` stream report every finished route either way.
+- The coordinator tree belongs to the `CoordinatorNode` base class, so `Coordinating` can only be adopted by subclasses of the library's coordinators.
 - `TransitionOptions(animated:duration:timingFunction:)` is honored wherever AppKit hands over control of the animation. Sheet, popover and modal presentation animations cannot be retimed and ignore it.
 - Popovers are tracked per window: opening one replaces that window's popover and leaves other windows' alone.
 
@@ -78,6 +97,23 @@ final class DetailCoordinator: ViewCoordinator<DetailRoute, BasicViewTransition>
 Same signature on both sides. Coordinators already conform on their base class, so you override; view and window controllers adopt `Presentable` in a library extension, so a subclass opts in by declaring `PresentationObserving` itself. **The conformance is the opt-in:** a `presented(from:)` written without it compiles and is never called. If subclasses of your own base class should override the hook, implement it in the class body — a method declared in an extension cannot be overridden. Generic view controllers work the same way.
 
 Custom transitions built with `Transition(presentables:perform:)` deliver the callback by calling `presentable.notifyPresented(from:)`.
+
+### Custom transitions
+
+A transition is a closure over a `Transition.Context` — the performing coordinator's window controller and view controller, and the options the route was triggered with — and a completion that must be called exactly once on every path, early returns included:
+
+```swift
+extension Transition where WindowController: NSWindowController {
+    static func zoom() -> Self {
+        Self(presentables: []) { context, completion in
+            context.windowController?.window?.zoom(nil)
+            completion()
+        }
+    }
+}
+```
+
+`context.viewController` falls back to the window controller's content view controller when it is read, so a later step of a `.multiple` chain targets what an earlier step installed. The four-argument closure of earlier versions still compiles, with a deprecation warning.
 
 > **Upgrading:** earlier versions never delivered this callback to subclasses, so any `presented(from:)` you wrote was dead code. Coordinator subclasses get a compile error asking for `override`, after which the method starts running. View and window controller subclasses need `PresentationObserving` added to start receiving it. Both are worth reviewing for side effects that had never run. Code that called `presented(from:)` on an `any Presentable` should call `notifyPresented(from:)` instead. See `docs/PresentationCallbackDispatch.md`.
 
