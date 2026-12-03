@@ -57,6 +57,14 @@ let package = Package(
             name: "CocoaCoordinatorTests",
             dependencies: ["CocoaCoordinator"]
         ),
+        .testTarget(
+            name: "RxCocoaCoordinatorTests",
+            dependencies: [
+                "CocoaCoordinator",
+                "RxCocoaCoordinator",
+                .product(name: "RxSwift", package: "RxSwift"),
+            ]
+        ),
     ],
     // Tools version 6 defaults targets to the Swift 6 language mode; the package
     // has not been migrated, so it stays in Swift 5 mode.

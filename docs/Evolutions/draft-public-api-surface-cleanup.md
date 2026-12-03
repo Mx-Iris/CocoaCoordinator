@@ -341,15 +341,26 @@ extension ReactiveRouter {
     /// A binder that triggers every route it receives. On the main thread it
     /// triggers synchronously; from other threads it hops to the main queue.
     public func trigger() -> Binder<Route> {
-        Binder(base) { router, route in
-            MainActor.assumeIsolated {
-                router.trigger(route)
-            }
+        Self.makeBinder(targeting: base) { targetRouter, route in
+            targetRouter.trigger(route)
         }
     }
 
     /// A binder that triggers `route` on every event it receives.
     public func trigger(_ route: Route) -> Binder<Void>
+
+    /// `Binder` needs its target as a concrete class type, and `any Router<Route>` is
+    /// not one. Passing `base` here opens the existential.
+    private static func makeBinder<ConcreteRouter: Router, Value>(
+        targeting router: ConcreteRouter,
+        binding: @escaping @MainActor (ConcreteRouter, Value) -> Void
+    ) -> Binder<Value> where ConcreteRouter.Route == Route {
+        Binder(router) { targetRouter, value in
+            MainActor.assumeIsolated {
+                binding(targetRouter, value)
+            }
+        }
+    }
 }
 
 extension ReactiveCoordinator {
@@ -449,12 +460,15 @@ return .route(.present, on: mainCoordinator)
    - 行为：`testCollapseWithAnimatedFalseIsSynchronous` 改用 `collapseItem(at:)` / `expandItem(at:)` 后照常通过
    - 行为：`testDeprecatedItemNamesStillWork`（`select(index:)`、`remove(at:)`、`collapse(itemAt:)`、`expand(itemAt:)`、`route(on:to:)`）
    - 行为：`testClosePopoverInContextWindowLeavesOtherWindowsPopoverOpen`（本机有窗口服务，实际运行并通过）
-4. **Rx** —— 改动地图里 `Router+Rx.swift`、`Package.swift` 的测试目标、`RouterRxTests.swift`
-   - 行为：`triggerBinderTriggersSynchronouslyOnMainThread`
-   - 行为：`triggerBinderHopsToMainThreadFromBackgroundThread`
-   - 行为：`coordinatorRxTriggerTriggersRoute`
-   - 行为：`completedRoutesEmitsWhenCompleteTransitionOverrideSkipsSuper`
-   - 检查点：验证「尚未验证」里 `Binder` 接受 `any Router<Route>` 的推测，不成立就按备选写法实现。
+4. **Rx**（已完成）—— 改动地图里 `Router+Rx.swift`、`Package.swift` 的测试目标、`RouterRxTests.swift`
+   - 行为：`testTriggerBinderTriggersSynchronouslyOnTheMainThread`
+   - 行为：`testTriggerBinderHopsToTheMainThreadFromABackgroundThread`
+   - 行为：`testFixedRouteTriggerBinderTriggersItsRouteOnEveryEvent`
+   - 行为：`testCoordinatorRxTriggerTriggersTheRoute`
+   - 行为：`testCompletedRoutesEmitsWhenTheCompleteTransitionOverrideSkipsSuper`
+   - 行为：`testEverySubscriberToCompletedRoutesSeesEachRouteOnce`
+   - 行为：`testDeprecatedDidCompleteTransitionStillEmits`
+   - 检查点：「尚未验证」那条推测不成立，按决策日志里的写法实现，返回类型仍是 `Binder`。
 5. **文档** —— 改动地图里 `README.md`、`CLAUDE.md`
    - 行为：README 里的示例与选择表对照新 API 编译（人工核对）。
 
@@ -478,3 +492,6 @@ return .route(.present, on: mainCoordinator)
 | 2026-12-03 | 测试沿用现有 XCTest 写法，「popover 默认 `.transient`」不单独测试 | 与关联提案相同，新测试照 `test` 前缀命名、行为名改成实际测试名。`present(_:asPopoverRelativeTo:…)` 创建的 `NSPopover` 拿不到，默认值只能从签名上看出，改为测试呈现的来源（最近呈现者 / 根）与旧拼写的转发 |
 | 2026-12-03 | 四个新重载经两个私有实现、以闭包读取容器 | 保持旧实现「执行转场时才读取容器的视图与所属视图控制器」的时机，创建转场时不会提前加载容器视图控制器的视图；废弃的 `Container` 重载也复用同一实现。原先 `Container.swift` 里递归的查找改写成 `NSView.owningViewController` 的循环，语义不变 |
 | 2026-12-03 | 判断 popover 是否关闭改看它的窗口是否可见 | 新测试等待被关 popover 的窗口离开屏幕，稳定通过；基线上一直失败的 `testGlobalPopoverShowsAndCloses` 判断的是「内容视图离开窗口」，很可能是同一处判据问题。它不属于本提案，留作后续单独修 |
+| 2026-12-03 | `Binder` 经泛型辅助函数打开存在类型 | 实测 `Binder(base)` 编译失败：「initializer 'init(_:scheduler:binding:)' requires that 'any Router<Route>' be a class type」，「尚未验证」里的推测不成立。没有退到备选的手写 `ObserverType`，而是把 `base` 传给 `makeBinder<ConcreteRouter: Router, Value>(targeting:binding:) where ConcreteRouter.Route == Route`，由编译器打开存在类型，返回类型仍是 `Binder` |
+| 2026-12-03 | Rx 完成流的关联对象改用固定地址的 key | 原实现用 `#function` 字符串作 key，字符串到指针的隐式转换不保证每次得到同一地址，可能每次访问都新建一个 relay 并重复注册观察者。这段代码本就要重写，改成文件级 `UInt8` 的地址，`testEverySubscriberToCompletedRoutesSeesEachRouteOnce` 覆盖 |
+| 2026-12-03 | Rx 测试文件 `@preconcurrency import RxSwift` | 消除 RxSwift 类型带来的 Sendable 警告，测试目标零新增警告 |
