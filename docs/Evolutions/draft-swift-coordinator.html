@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - swift-coordinator：AppKit 与 UIKit 共用的协调器库</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-coordinator</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> swift-coordinator：AppKit 与 UIKit 共用的协调器库</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-swift-coordinator.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#impact">影响与对照表</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>新建仓库 <code>swift-coordinator</code>，一套协调器库同时支持 AppKit 与 UIKit。CocoaCoordinator 的内容连同提交历史搬过去；UIKit 端由 XCoordinator 适配而来，类型与写法跟 AppKit 端统一。路由部分单独成一个不含界面类型的模块，跨平台代码只认它就够。</p>
+  <p>首要使用方是 RuntimeViewer（下称 RV）：两端迁完并验收后，归档 CocoaCoordinator 与 XCoordinator fork。</p>
+  <div class="callout callout-note">
+    <p class="callout-title">同批起草</p>
+    <p>RuntimeViewer 仓库的《迁移到 swift-coordinator》。它的试迁排在本提案检查点 C1 之后，本提案的发版与归档排在它的验收之后。</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>归档</li>
+    <li><i class="swatch swatch-moved"></i>移来并清理</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="Modules of swift-coordinator">
+    <rect class="group" x="10" y="10" width="980" height="410" rx="10"/>
+    <text class="group-label" x="22" y="30">swift-coordinator</text>
+    <rect class="box-added" x="350" y="44" width="300" height="62" rx="6"/><text x="362" y="64">SwiftCoordinator</text><text class="caption" x="362" y="81">Routable, Router, TransitionOptions</text><text class="caption" x="362" y="97">no AppKit, no UIKit</text>
+    <rect class="box-added" x="330" y="146" width="340" height="62" rx="6"/><text x="342" y="166">CoordinatorSupport</text><text class="caption" x="342" y="183">CoordinatorNode, Presentable, CompletionGuard</text><text class="caption" x="342" y="199">internal target, not a product</text>
+    <rect class="box-moved" x="30" y="262" width="400" height="140" rx="6"/><text x="42" y="282">AppKitCoordinator</text><text class="caption" x="42" y="299">was CocoaCoordinator, deprecated API removed</text><text class="caption" x="42" y="324">Coordinator</text><text class="caption" x="42" y="342">ViewCoordinator, SceneCoordinator, AppCoordinator</text><text class="caption" x="42" y="360">Transition&lt;WindowController, ViewController&gt;</text><text class="caption" x="42" y="378">StateRestoration trait, off by default</text>
+    <rect class="box-added" x="570" y="262" width="400" height="140" rx="6"/><text x="582" y="282">UIKitCoordinator</text><text class="caption" x="582" y="299">adapted from XCoordinator</text><text class="caption" x="582" y="324">ViewCoordinator</text><text class="caption" x="582" y="342">Navigation, Split, TabBar, Page coordinators</text><text class="caption" x="582" y="360">Transition&lt;ViewController&gt;</text><text class="caption" x="582" y="378">ViewControllerAnimation, interactive transitions</text>
+    <rect class="box-changed" x="30" y="60" width="240" height="62" rx="6"/><text x="42" y="80">RxCoordinator</text><text class="caption" x="42" y="97">was RxCocoaCoordinator</text><text class="caption" x="42" y="113">plus XCoordinatorRx</text>
+    <path class="arrow" d="M 270 80 L 350 74"/>
+    <path class="arrow" d="M 500 146 L 500 106"/>
+    <path class="arrow" d="M 260 262 L 420 208"/>
+    <path class="arrow" d="M 740 262 L 580 208"/>
+    <rect class="box-removed" x="30" y="450" width="400" height="44" rx="6"/><text class="strike" x="42" y="468">CocoaCoordinator</text><text class="caption" x="42" y="485">archived after RuntimeViewer is accepted</text>
+    <rect class="box-removed" x="570" y="450" width="400" height="44" rx="6"/><text class="strike" x="582" y="468">XCoordinator (fork)</text><text class="caption" x="582" y="485">archived after RuntimeViewer is accepted</text>
+    <path class="arrow arrow-weak" d="M 230 450 L 230 402"/>
+    <path class="arrow arrow-weak" d="M 770 450 L 770 402"/>
+  </svg>
+  </div>
+  <p class="figure-caption">实线是依赖方向，虚线是代码来源。RxCoordinator 还依赖两个平台模块，图中省略。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 210" role="img" aria-label="What RuntimeViewer depends on">
+    <rect class="group" x="10" y="10" width="420" height="190" rx="10"/>
+    <text class="group-label" x="22" y="30">RuntimeViewer</text>
+    <rect class="box-kept" x="25" y="42" width="390" height="40" rx="6"/><text x="37" y="67">view models (AppCore)</text>
+    <rect class="box-kept" x="25" y="94" width="390" height="40" rx="6"/><text x="37" y="119">macOS app</text>
+    <rect class="box-kept" x="25" y="146" width="390" height="40" rx="6"/><text x="37" y="171">iOS and visionOS app</text>
+    <rect class="box-added" x="640" y="42" width="340" height="40" rx="6"/><text x="652" y="67">SwiftCoordinator</text>
+    <rect class="box-moved" x="640" y="94" width="340" height="40" rx="6"/><text x="652" y="119">AppKitCoordinator</text>
+    <rect class="box-added" x="640" y="146" width="340" height="40" rx="6"/><text x="652" y="171">UIKitCoordinator</text>
+    <path class="arrow" d="M 415 62 L 640 62"/>
+    <path class="arrow" d="M 415 114 L 640 114"/>
+    <path class="arrow" d="M 415 166 L 640 166"/>
+  </svg>
+  </div>
+  <p class="figure-caption">跨平台的视图模型只认路由核心。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="What happens when a route is triggered on UIKit">
+    <rect class="box-kept" x="250" y="10" width="500" height="36" rx="6"/><text x="262" y="33">trigger(route)</text>
+    <rect class="box-kept" x="250" y="66" width="500" height="36" rx="6"/><text x="262" y="89">prepareTransition(for:)</text>
+    <rect class="box-added" x="250" y="122" width="500" height="44" rx="6"/><text x="262" y="140">add presentables as children, hold them</text><text class="caption" x="262" y="157">new: not pruned while the transition runs</text>
+    <rect class="box-kept" x="250" y="186" width="500" height="36" rx="6"/><text x="262" y="209">Transition.perform, UIKit animates</text>
+    <rect class="box-changed" x="250" y="242" width="500" height="44" rx="6"/><text x="262" y="260">notifyPresented(from:)</text><text class="caption" x="262" y="277">restored for push and present</text>
+    <rect class="box-added" x="250" y="306" width="500" height="44" rx="6"/><text x="262" y="324">completion, exactly once</text><text class="caption" x="262" y="341">new: CompletionGuard</text>
+    <rect class="box-kept" x="250" y="370" width="500" height="44" rx="6"/><text x="262" y="388">release and prune children, then the parents</text><text class="caption" x="262" y="405">pruning up to the root is kept from XCoordinator</text>
+    <rect class="box-kept" x="250" y="430" width="500" height="34" rx="6"/><text x="262" y="452">caller's completion, completedRoutes()</text>
+    <path class="arrow" d="M 500 46 L 500 66"/><path class="arrow" d="M 500 102 L 500 122"/><path class="arrow" d="M 500 166 L 500 186"/><path class="arrow" d="M 500 222 L 500 242"/><path class="arrow" d="M 500 286 L 500 306"/><path class="arrow" d="M 500 350 L 500 370"/><path class="arrow" d="M 500 414 L 500 430"/>
+  </svg>
+  </div>
+  <p class="figure-caption">UIKit 端触发一条路由的过程。</p>
+  <p>本提案是一个库，不涉及界面布局，没有界面原型图。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <h3>仓库</h3>
+  <ul>
+    <li>新仓库 <code>Mx-Iris/swift-coordinator</code>（公开、MIT），本地放 <code>Personal/Library/Multi/swift-coordinator</code>。以 CocoaCoordinator 的提交历史为起点，旧 tag 不推，版本从 0.1.0 开始。</li>
+    <li>XCoordinator 的源码在一个提交里导入，提交信息记来源；LICENSE 同时保留 Duc Pham Dinh 与 QuickBird Studios 的版权声明。</li>
+  </ul>
+  <h3>模块</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>模块</th><th>内容</th><th>给谁用</th></tr></thead>
+    <tbody>
+      <tr><td><code>SwiftCoordinator</code></td><td>路由：<code>Routable</code>、<code>Router</code>、<code>TransitionOptions</code>、<code>PresentationHandler</code>。不 import AppKit / UIKit</td><td>视图模型、跨平台代码</td></tr>
+      <tr><td><code>CoordinatorSupport</code></td><td>两端共用的底座：协调器树、<code>Presentable</code>、<code>PresentationObserving</code>、completion 检查。不作为产品发布</td><td>库内部</td></tr>
+      <tr><td><code>AppKitCoordinator</code></td><td>CocoaCoordinator 原有内容，含默认关闭的 <code>StateRestoration</code> trait</td><td>macOS app</td></tr>
+      <tr><td><code>UIKitCoordinator</code></td><td>由 XCoordinator 适配</td><td>iOS、tvOS、visionOS、Catalyst app</td></tr>
+      <tr><td><code>RxCoordinator</code></td><td>Rx 绑定，两端同一套写法</td><td>用 RxSwift 的 app</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>两个平台模块在另一个平台上编译成空模块。它们都再导出 <code>SwiftCoordinator</code>，app 只需 import 一个。</p>
+  <h3>路由核心的规则</h3>
+  <ul>
+    <li><code>Router</code> 只有一个要求：<code>trigger(_:with:completion:)</code>。它不继承 <code>Presentable</code>，继承 <code>Sendable</code>。没有 <code>contextTrigger</code>，没有名为 <code>trigger</code> 的异步重载；要等转场结束用 <code>triggerAndWait</code>。</li>
+    <li><code>Routable</code> 只要求 <code>Sendable</code>，去掉现有的 <code>@MainActor</code>。</li>
+  </ul>
+  <h3>协调器树的规则（两端相同）</h3>
+  <ul>
+    <li><code>parent</code> 与 <code>children</code> 的类型从 <code>any Coordinating</code> 改为 <code>CoordinatorNode</code>。</li>
+    <li>转场要展示的协调器在转场开始前加为子节点。<strong>转场进行中的子节点不会被剪掉</strong>，直到这次转场的 completion 到来。</li>
+    <li>其余照旧：按对象身份比较，<code>isRemovableFromParent</code> 是唯一的剪枝依据，所有移除路径都会清掉子树。</li>
+  </ul>
+  <h3>UIKit 端的规则</h3>
+  <ul>
+    <li>词汇与 AppKit 端相同：<code>ViewCoordinator&lt;Route, Transition&gt;</code>、<code>Transition&lt;ViewController&gt;</code>、<code>{ context, completion in }</code> 闭包、<code>ViewPresentable</code>、<code>PresentationObserving</code>。</li>
+    <li><code>context.viewController</code> 非可选。</li>
+    <li>初始路由在 <code>init</code> 里同步执行，不带动画。需要窗口的转场（<code>present</code>）不能当初始路由，要等根控制器进了窗口再触发。</li>
+    <li>completion 在转场真正结束时调用；<code>presented(from:)</code> 在 completion 之前送达，push 与 present 补上这个回调。</li>
+    <li><code>present</code> 被 UIKit 拒绝时（宿主不在窗口里，或已经在呈现别的控制器），记一条警告并立即收尾；后面的转场照常继续。</li>
+    <li>剪枝发生在每次转场结束、以及导航控制器 <code>didShow</code> 之后，并向上传到根节点。</li>
+    <li>工厂方法 <code>push</code>、<code>pop</code>、<code>popToRoot</code>、<code>set</code>、<code>present</code>、<code>dismiss</code>、<code>embed</code>、<code>show</code> 等名字不变；标签容器的参数标签照 AppKit 端已定的规则（<code>selectItem(at:)</code>）。</li>
+    <li>导航控制器与标签控制器的 delegate 仍由库占用，用户的 delegate 经协调器的 <code>delegate</code> 属性转发。</li>
+  </ul>
+  <h3>新增</h3>
+  <ul>
+    <li>两端的 <code>Transition.perform(_:)</code>：在一串 <code>.multiple</code> 中间执行一段代码。</li>
+    <li>UIKit 分栏的 <code>Transition.show(_:)</code> / <code>hide(_:)</code>，对应 <code>UISplitViewController</code> 的同名方法。</li>
+  </ul>
+  <h3>语言模式与归档</h3>
+  <p>先在 Swift 5 模式下完成搬迁与适配，行为测试通过后，再逐个模块切到 Swift 6 模式。RV 两端验收通过后，两个旧仓库的 README 写明去向，然后归档；CocoaCoordinator 不再发版。</p>
+  <div class="callout">
+    <p class="callout-title">没问就定的假设</p>
+    <ul>
+      <li>模块名如上表；不设名为 <code>Coordinator</code> 的模块，它会与同名类冲突。</li>
+      <li>最低系统：macOS 12、iOS 15、tvOS 15、Mac Catalyst 15、visionOS 1；tools 6.4。</li>
+      <li>XCoordinator 的 <code>Animation</code> 改名 <code>ViewControllerAnimation</code>，避免与 SwiftUI 冲突；调用点的 <code>animation: .default</code> 不变。</li>
+      <li>状态恢复的归档键名与 <code>@objc</code> 类名改成新库的名字（没有下游开启这个 trait）。</li>
+      <li>日志继续用 <code>os.Logger</code>：默认构建不能带上 FrameworkToolbox。</li>
+    </ul>
+  </div>
+  <h3>非目标</h3>
+  <ul>
+    <li>CodeOrganizer、StarLight、NeteaseCloudMusicUploader、UXKitCoordinator、FormMaster 的迁移：旧仓库归档后照常可用，各自另行安排。</li>
+    <li>弃用 API 的兼容层：靠迁移对照表过渡。</li>
+    <li>深链接、Peek 预览、<code>BasicCoordinator</code>、result builder 组件、Combine 扩展、返回 <code>Observable</code> 的 Rx <code>trigger</code>：没有下游使用。</li>
+    <li>把 RV 的 AppKitPlus 导航转场收进本库：见后续项。</li>
+    <li>AppKit 端的剪枝改成向上传：没有证据表明需要改。</li>
+  </ul>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>路径相对新仓库根目录。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>改名、tools 6.4、五个模块、平台、trait；步骤 10 加 Swift 6 与默认开关</td><td class="numeric">1、2、10</td></tr>
+      <tr><td><code>Sources/AppKitCoordinator/**</code></td><td><span class="tag tag-moved">移动</span></td><td><code>Sources/CocoaCoordinator</code> 整体改名</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/RxCoordinator/Router+Rx.swift</code></td><td><span class="tag tag-moved">移动</span></td><td>改名；步骤 9 改成只依赖 <code>Router</code> 与树，两端各一个 <code>rx</code> 入口</td><td class="numeric">1、9</td></tr>
+      <tr><td><code>Tests/AppKitCoordinatorTests</code>、<code>Tests/RxCoordinatorTests</code></td><td><span class="tag tag-moved">移动</span></td><td>随模块改名</td><td class="numeric">1</td></tr>
+      <tr><td><code>SwiftCoordinator/Routable.swift</code></td><td><span class="tag tag-moved">移动</span></td><td>去掉 <code>@MainActor</code></td><td class="numeric">2</td></tr>
+      <tr><td><code>SwiftCoordinator/Router.swift</code></td><td><span class="tag tag-moved">移动</span></td><td>只留一个要求，加 <code>Sendable</code>，删 <code>contextTrigger</code></td><td class="numeric">2、3</td></tr>
+      <tr><td><code>SwiftCoordinator/TransitionOptions.swift</code></td><td><span class="tag tag-moved">移动</span></td><td>标 <code>Sendable</code>；AppKit 的动画执行方法留在 AppKit 模块</td><td class="numeric">2</td></tr>
+      <tr><td><code>SwiftCoordinator/PresentationHandler.swift</code></td><td><span class="tag tag-added">新增</span></td><td>改为 <code>@MainActor () -&gt; Void</code></td><td class="numeric">2</td></tr>
+      <tr><td><code>CoordinatorSupport/CoordinatorNode.swift</code></td><td><span class="tag tag-moved">移动</span></td><td>父类按平台选择；<code>parent</code> / <code>children</code> 改类型；转场中的子节点不剪</td><td class="numeric">2、4</td></tr>
+      <tr><td><code>CoordinatorSupport</code> 的 <code>Presentable</code>、<code>PresentationObserving</code>、<code>CompletionGuard</code>、<code>Logging</code></td><td><span class="tag tag-moved">移动</span></td><td>去掉平台条件；日志 subsystem 改名</td><td class="numeric">2</td></tr>
+      <tr><td><code>AppKitCoordinator</code> 里 34 处弃用声明</td><td><span class="tag tag-removed">删除</span></td><td>含 <code>TransitionPerformer</code>、<code>Container</code>、<code>TransitionContext</code>；测试改用新写法</td><td class="numeric">3</td></tr>
+      <tr><td><code>AppKitCoordinator/Restoration</code> 的 handler 与 coding</td><td><span class="tag tag-changed">修改</span></td><td>归档键名与 <code>@objc</code> 名改名</td><td class="numeric">3</td></tr>
+      <tr><td><code>AppKitCoordinator/Transitions/Transition+Init.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>perform(_:)</code></td><td class="numeric">4</td></tr>
+      <tr><td><code>UIKitCoordinator/Protocols/ViewPresentable.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>UIViewController</code>、<code>UIWindow</code> 的遵循；<code>setRoot(for:)</code></td><td class="numeric">5</td></tr>
+      <tr><td><code>UIKitCoordinator/Transitions/**</code></td><td><span class="tag tag-added">新增</span></td><td><code>Transition</code>、<code>TransitionProtocol</code>、呈现与组合工厂、<code>embed</code></td><td class="numeric">5</td></tr>
+      <tr><td><code>UIKitCoordinator/Coordinators/**</code></td><td><span class="tag tag-added">新增</span></td><td><code>Coordinating</code>、<code>ViewCoordinator</code>：触发、初始路由、剪枝向上传、完成通知</td><td class="numeric">5</td></tr>
+      <tr><td><code>UIKitCoordinator/Routers/RedirectionRouter.swift</code></td><td><span class="tag tag-added">新增</span></td><td>与 AppKit 端同形</td><td class="numeric">5</td></tr>
+      <tr><td><code>UIKitCoordinator/Navigation/**</code>、<code>Split/**</code></td><td><span class="tag tag-added">新增</span></td><td>导航与分栏的协调器、转场、delegate</td><td class="numeric">6</td></tr>
+      <tr><td><code>UIKitCoordinator/Tab/**</code>、<code>Page/**</code></td><td><span class="tag tag-added">新增</span></td><td>标签与分页的协调器、转场、数据源、delegate</td><td class="numeric">7</td></tr>
+      <tr><td><code>UIKitCoordinator/Animations/**</code></td><td><span class="tag tag-added">新增</span></td><td><code>ViewControllerAnimation</code>、三种动画、交互转场注册</td><td class="numeric">8</td></tr>
+      <tr><td><code>Tests/UIKitCoordinatorTests/**</code></td><td><span class="tag tag-added">新增</span></td><td>不需要窗口的行为测试，用 Catalyst 无宿主跑</td><td class="numeric">5–8</td></tr>
+      <tr><td><code>TestHost/**</code></td><td><span class="tag tag-added">新增</span></td><td>最小的宿主 App 与需要窗口的测试（呈现、动画、侧滑、交互转场）</td><td class="numeric">5、6、8</td></tr>
+      <tr><td><code>Tests/SwiftCoordinatorTests/CoreBoundaryTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>核心模块源码不得 import AppKit / UIKit</td><td class="numeric">2</td></tr>
+      <tr><td><code>README.md</code>、<code>CLAUDE.md</code>、<code>LICENSE</code>、<code>docs/MigratingToSwiftCoordinator.md</code></td><td><span class="tag tag-changed">修改</span></td><td>改写成双平台；迁移对照表；两份版权声明</td><td class="numeric">11</td></tr>
+      <tr><td>两个旧仓库的 <code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>开头写明已由新库取代</td><td class="numeric">13</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="impact">
+  <h2>影响与对照表</h2>
+  <p>新仓库、新模块名，不迁移的下游不受影响。迁移的下游照下表改；完整版写进 <code>docs/MigratingToSwiftCoordinator.md</code>。</p>
+  <h3>从 CocoaCoordinator 来</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>改前</th><th>改后</th></tr></thead>
+    <tbody>
+      <tr><td><code>import CocoaCoordinator</code> / <code>RxCocoaCoordinator</code></td><td><code>import AppKitCoordinator</code> / <code>RxCoordinator</code></td></tr>
+      <tr><td><code>contextTrigger(route)</code>、<code>contextTrigger(_:with:completion:)</code></td><td><code>trigger(route)</code>、<code>trigger(_:with:completion:)</code></td></tr>
+      <tr><td>实现 <code>contextTrigger</code> 的自定义路由器</td><td>实现 <code>trigger(_:with:completion:)</code>，completion 不带参数</td></tr>
+      <tr><td><code>mode: .asSheet</code>、<code>.asPopover(relativeToRect:ofView:…)</code></td><td><code>mode: .sheet</code>、<code>.popover(relativeTo:of:…)</code></td></tr>
+      <tr><td><code>.select(index:)</code>、<code>.remove(at:)</code></td><td><code>.selectItem(at:)</code>、<code>.removeItem(at:)</code></td></tr>
+      <tr><td><code>.expand(itemAt:)</code>、<code>.collapse(itemAt:)</code></td><td><code>.expandItem(at:)</code>、<code>.collapseItem(at:)</code></td></tr>
+      <tr><td><code>.route(on: coordinator, to: route)</code></td><td><code>.route(route, on: coordinator)</code></td></tr>
+      <tr><td><code>Transition(presentables:) { window, view, options, completion in … completion?() }</code></td><td><code>Transition(presentables:) { context, completion in … completion() }</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>从 XCoordinator 来</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>改前</th><th>改后</th></tr></thead>
+    <tbody>
+      <tr><td><code>import XCoordinator</code> / <code>XCoordinatorRx</code></td><td><code>import UIKitCoordinator</code> / <code>RxCoordinator</code></td></tr>
+      <tr><td><code>Route</code>（协议）、<code>RouteType</code></td><td><code>Routable</code>、<code>Route</code></td></tr>
+      <tr><td><code>BaseCoordinator&lt;RouteType, TransitionType&gt;</code></td><td><code>ViewCoordinator&lt;Route, Transition&gt;</code></td></tr>
+      <tr><td><code>ViewCoordinator&lt;RouteType&gt;</code></td><td><code>ViewCoordinator&lt;Route, BasicViewTransition&gt;</code></td></tr>
+      <tr><td><code>extension Transition where RootViewController: …</code></td><td><code>extension Transition where ViewController: …</code></td></tr>
+      <tr><td><code>Transition(presentables: [], animationInUse: nil) { rootViewController, options, completion in … completion?() }</code></td><td><code>Transition { context, completion in … completion() }</code></td></tr>
+      <tr><td><code>Transition { Push { … } }</code> 等组件写法</td><td><code>.push(…)</code> 等工厂方法</td></tr>
+      <tr><td><code>await router.trigger(route)</code></td><td><code>await router.triggerAndWait(route)</code></td></tr>
+      <tr><td>自定义路由器的 <code>viewController</code>、<code>router(for:)</code></td><td>删掉</td></tr>
+      <tr><td><code>Animation</code></td><td><code>ViewControllerAnimation</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>下游</h3>
+  <ul>
+    <li><strong>RuntimeViewer</strong>：由它自己的提案迁移，两端一次改完。</li>
+    <li><strong>CodeOrganizer、StarLight、NeteaseCloudMusicUploader、UXKitCoordinator</strong>：继续用归档的 CocoaCoordinator 0.6.0，照常构建；归档后旧库不再修 bug。</li>
+    <li><strong>FormMaster</strong>：用上游 XCoordinator，不受影响。</li>
+  </ul>
+  <p>34 处弃用声明直接删除，不带进新库。0.x 期间允许破坏性改动；RV 试迁时发现的接口问题，在打 0.1.0 之前改掉。0.1.0 的 release note 写三件事：取代哪两个库、迁移对照表的位置、最低系统与 Xcode 27。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>步骤</th><th>做什么</th><th>依赖</th><th>行为</th><th>验收</th></tr></thead>
+    <tbody>
+      <tr><td class="numeric">1</td><td>建仓，模块改名</td><td>无</td><td>带全部提交历史、没有旧 tag；弃用 API 仍在，原有测试只改 import 就全部通过</td><td><code>swift test</code> 与 <code>--traits StateRestoration</code> 退出码 0，测试数不变；提交不少于 78 个，<code>git tag</code> 为空</td></tr>
+      <tr><td class="numeric">2</td><td>抽出 <code>SwiftCoordinator</code> 与 <code>CoordinatorSupport</code></td><td>1</td><td>只 import 核心就能声明路由、实现路由器；核心没有 AppKit / UIKit 的 import；<code>any Router&lt;Route&gt;</code> 可当 <code>Sendable</code> 传递；路由可在非主线程比较与编码</td><td>核心单独编译与测试退出码 0；临时加一行 <code>import AppKit</code> 时边界测试失败</td></tr>
+      <tr><td class="numeric">3</td><td>删掉弃用 API</td><td>2</td><td>漏写 <code>trigger</code> 会编译报错而不是无限递归；状态恢复在新键名下照常存取</td><td><code>grep -rn "deprecated" Sources</code> 没有输出；两种 trait 配置的测试退出码 0</td></tr>
+      <tr><td class="numeric">4</td><td>协调器树换类型，转场中的子节点不剪；AppKit 端加 <code>perform(_:)</code></td><td>2</td><td>转场没结束时另一条路由完成不会剪掉它要展示的协调器；同一子节点在两次转场里，两次都结束才能剪；显式移除立即生效；<code>.multiple</code> 中间的代码按顺序执行</td><td>先看到测试在旧实现上失败，再改实现，<code>swift test</code> 退出码 0</td></tr>
+      <tr><td class="numeric">5</td><td>UIKit 基础：转场、<code>ViewCoordinator</code>、呈现、嵌入、重定向</td><td>4</td><td>初始路由在 <code>init</code> 返回前执行；completion 恰好一次；present 后先收到 <code>presented(from:)</code>；子协调器自己 dismiss 后从父节点消失；在界面上的不剪；剪枝不加载视图；<code>embed</code> 默认替换原有子控制器；宿主不在窗口里时 present 立即 completion，下一步照常执行</td><td>Catalyst 上的包测试与 <code>TestHost</code> 里的测试退出码 0，都带 10 分钟时限</td></tr>
+      <tr><td class="numeric">6</td><td>导航与分栏</td><td>5</td><td>带动画的 push 等动画结束才 completion；不带动画的立即 completion；侧滑返回后协调器从子节点消失；用户的导航 delegate 照常收到回调；按列设置与显示</td><td>同步骤 5</td></tr>
+      <tr><td class="numeric">7</td><td>标签页与分页</td><td>5</td><td>切到对应标签；分页按顺序给出前后页，<code>loop</code> 时首尾相接</td><td>同步骤 5</td></tr>
+      <tr><td class="numeric">8</td><td>自定义动画与交互转场</td><td>6</td><td>push 用给定动画、pop 用它的返回动画；<code>.default</code> 清掉自定义动画；注销后手势不再触发路由</td><td>同步骤 5</td></tr>
+      <tr><td class="numeric">C1</td><td>检查点：两端都能用</td><td>3、8</td><td>RV 提案可以用本地路径开始试迁</td><td>macOS、Catalyst、iOS、visionOS、tvOS 各编译一次；macOS 与 Catalyst 全部测试退出码 0</td></tr>
+      <tr><td class="numeric">9</td><td>Rx 绑定合并</td><td>5</td><td>两端写法相同；主线程上的事件同步触发路由</td><td>macOS 与 Catalyst 各跑一遍 <code>RxCoordinatorTests</code></td></tr>
+      <tr><td class="numeric">10</td><td>切到 Swift 6 模式</td><td>9</td><td>没有并发警告，行为不变</td><td>C1 的五个目标重编，日志没有 <code>warning:</code>；全部测试退出码 0</td></tr>
+      <tr><td class="numeric">11</td><td>文档</td><td>10</td><td>README 覆盖两个平台；对照表完整；两份版权声明</td><td>README 的两个示例放进测试 target 编译通过</td></tr>
+      <tr><td class="numeric">C2</td><td>检查点：RV 试迁通过</td><td>11、RV 试迁</td><td>试迁中发现的接口问题已改回本库</td><td>C1 的验收重跑通过</td></tr>
+      <tr><td class="numeric">12</td><td>发布 0.1.0</td><td>C2</td><td>有 tag 与 release note，RV 能按版本拉取</td><td>空目录新建依赖 <code>from: "0.1.0"</code> 的包，<code>swift build</code> 退出码 0</td></tr>
+      <tr><td class="numeric">13</td><td>归档两个旧仓库</td><td>RV 整体验收</td><td>README 指向新库并处于归档状态；不迁移的下游照常拉取</td><td><code>gh repo view --json isArchived</code> 两个都是 <code>true</code>；StarLight 重新解析依赖退出码 0</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>RV 在 macOS 上用 CocoaCoordinator，在 iOS / visionOS 上用 XCoordinator fork。两个库同源却各走各的，差异全由 RV 承担：</p>
+  <ol>
+    <li><strong>iOS 的 <code>Router</code> 强迫路由器持有视图控制器。</strong>RV 的 AppCore 层不许出现界面类型，却有两个路由器要写返回 <code>nil</code> 的空实现，边界测试为此开了 6 行例外。</li>
+    <li><strong>关联类型名不同，同一个类型要写平台分支。</strong>AppKit 端叫 <code>Route</code>，XCoordinator 叫 <code>RouteType</code>；空转场上下文也各写一份。</li>
+    <li><strong>iOS 的 <code>async trigger</code> 重载会被悄悄选中。</strong>RV 为此留了一个同步的中转函数，并在 agent 指令里当成坑记着。</li>
+    <li><strong>UIKit 端的实现没有保护，且已有回归。</strong>fork 的 3.0 重写去掉了 push 与 present 之后的 <code>presented(from:)</code> 回调；转场测试整个类被注释掉。</li>
+    <li><strong>CocoaCoordinator 刚做完的收敛，UIKit 端一项都没有。</strong>completion 恰好一次的检查、按对象身份比较的协调器树、<code>completedRoutes()</code>、<code>triggerAndWait</code> 都只在 AppKit 端。</li>
+  </ol>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>两个库的现状</summary>
+    <div class="details-body">
+      <ul>
+        <li>CocoaCoordinator 0.6.0：约 3,500 行源码、2,200 行测试；tools 6.1、Swift 5 模式、macOS 11；34 处弃用声明，原定 0.7.0 删除。</li>
+        <li>XCoordinator fork 3.0.0-beta.1：约 5,000 行源码；tools 5.9、iOS 13；MIT。</li>
+        <li>XCoordinator 的树是闭包拼的；<code>removeChild</code> 按 <code>viewController</code> 比较，两个没有视图控制器的子节点会一起被删。</li>
+        <li>XCoordinator 剪枝会向上传：子流程自己 <code>.dismiss()</code> 之后能离开父节点，靠的就是这一条。</li>
+        <li>XCoordinator 在转场完成后才加子节点，CocoaCoordinator 在转场之前加。</li>
+        <li>初始路由：CocoaCoordinator 在 <code>init</code> 里同步执行；XCoordinator 没有 key window 时推迟到第一个 <code>didBecomeKey</code> 之后。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>下游用法（2026-12-26 在本机查）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>下游</th><th>用哪个库</th><th>规模</th><th>这次动不动</th></tr></thead>
+        <tbody>
+          <tr><td>RuntimeViewer（<code>next</code>）</td><td>两个都用</td><td>macOS 协调器 12 个，iOS 协调器 7 个；要改的调用约 60 处，<code>.trigger(</code> 约 400 处不用改</td><td>迁移</td></tr>
+          <tr><td>CodeOrganizer</td><td>CocoaCoordinator 0.6.0</td><td>45 个文件</td><td>不动</td></tr>
+          <tr><td>StarLight</td><td>CocoaCoordinator</td><td>9 个文件</td><td>不动</td></tr>
+          <tr><td>NeteaseCloudMusicUploader</td><td>CocoaCoordinator</td><td>8 个文件</td><td>不动</td></tr>
+          <tr><td>UXKitCoordinator</td><td>CocoaCoordinator</td><td>整个库依赖它，RV 已不用</td><td>不动</td></tr>
+          <tr><td>FormMaster</td><td>上游 XCoordinator 的固定提交</td><td>10 个文件</td><td>不动</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <ul>
+        <li>没有任何下游用到自定义动画、交互转场、标签页、分页、深链接、Peek、<code>RedirectionRouter</code>、Combine 扩展。</li>
+        <li>没有任何下游开启 <code>StateRestoration</code> trait。</li>
+        <li>归档后的 GitHub 仓库仍可被 SwiftPM 拉取。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>工具链与初始路由</summary>
+    <div class="details-body">
+      <ul>
+        <li>Xcode 27.2 的 SDK 支持的最低部署版本：iOS / tvOS 15.0、Mac Catalyst 13.1、macOS 12.0、visionOS 1.0。FormMaster 的包是 iOS 14，将来换库要先提到 15。</li>
+        <li>RV 的 iOS 端打开第二个窗口时已有 key window，XCoordinator 走的就是同步那条路，今天工作正常；只有冷启动的第一个窗口走推迟的路。改成一律同步，等于让第一个窗口也走已验证过的路。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary>小实验</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>共享底座按平台换父类，能否在 Swift 6 模式下编过</strong>：能。macOS 上继承 <code>NSResponder</code>、Catalyst 上继承 <code>NSObject</code>，两端都编过，<code>any Router&lt;Route&gt;</code> 可直接当 <code>Sendable</code> 用。</li>
+        <li><strong>不开模拟器，用 Mac Catalyst 能不能跑 UIKit 转场测试</strong>：没有窗口的一组能跑；只要创建 <code>UIWindow</code> 就必须有宿主 App。
+          <ul>
+            <li>没有窗口时，push 立即完成，栈里的页数正确；分栏按列设置、切换标签都正常。</li>
+            <li><strong>没有窗口时 <code>present</code> 会被 UIKit 拒绝，completion 永远不调用。</strong>XCoordinator 直接把 completion 交给 UIKit，遇到这种情况整串转场就停在那里。</li>
+            <li>测试进程崩溃后 <code>xcodebuild</code> 可能一直挂着，跑这类测试要自带时限。</li>
+          </ul>
+        </li>
+        <li>协调器类的泛型参数 <code>Transition</code> 会遮住同名结构体：类体内写 <code>Transition&lt;X&gt;</code> 编不过，要用 typealias。AppKit 端现状相同，迁移文档里写明。</li>
+        <li><strong>推测，未验证</strong>：带一个最小宿主 App 的 Catalyst 测试能跑窗口相关的转场。步骤 5 先验证它；不成立就改用 iOS 模拟器跑这一组，那要另外征得用户同意。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>SwiftCoordinator</summary>
+    <div class="details-body">
+<pre><code>public protocol Routable: Sendable {}
+
+public typealias PresentationHandler = @MainActor () -&gt; Void
+
+@MainActor
+public protocol Router&lt;Route&gt;: AnyObject, Sendable {
+    associatedtype Route: Routable
+
+    func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?)
+}
+
+extension Router {
+    public func trigger(_ route: Route, with options: TransitionOptions)
+    public func trigger(_ route: Route, completion: PresentationHandler? = nil)
+    public func triggerAndWait(_ route: Route, with options: TransitionOptions = .default) async
+}
+
+public struct TransitionOptions: Sendable {
+    public let animated: Bool
+    public let duration: TimeInterval?
+    public let timingFunction: CAMediaTimingFunction?
+    public init(animated: Bool, duration: TimeInterval? = nil, timingFunction: CAMediaTimingFunction? = nil)
+    public static var `default`: TransitionOptions { get }
+}</code></pre>
+      <p><code>duration</code> 与 <code>timingFunction</code> 只在系统把动画交给库控制的地方有效；UIKit 端忽略，文档注释写明。</p>
+    </div>
+  </details>
+  <details>
+    <summary>CoordinatorSupport</summary>
+    <div class="details-body">
+<pre><code>#if canImport(AppKit) &amp;&amp; !targetEnvironment(macCatalyst)
+public typealias CoordinatorSuperclass = NSResponder
+#else
+public typealias CoordinatorSuperclass = NSObject
+#endif
+
+@MainActor
+open class CoordinatorNode: CoordinatorSuperclass {
+    public private(set) weak var parent: CoordinatorNode?
+    public private(set) var children: [CoordinatorNode]
+    public var identifier: String { get }
+    open var isRemovableFromParent: Bool { get }
+
+    public func addChild(_ coordinator: CoordinatorNode)
+    public func removeChild(_ coordinator: CoordinatorNode)
+    public func removeAllChildren()
+    public func removeAllChildren&lt;CoordinatorType&gt;(of type: CoordinatorType.Type)
+    public func removeFromParent()
+    public func removeChildrenIfNeeded()
+
+    // Adds the coordinators among `presentables` and holds them until the matching call to release.
+    package func holdChildren(of presentables: [any Presentable]) -&gt; [CoordinatorNode]
+    package func releaseChildren(_ heldChildren: [CoordinatorNode])
+}</code></pre>
+      <ul>
+        <li>持有按计数：同一个子节点可以出现在两次进行中的转场里，两次都释放后才参与剪枝。显式移除不受持有限制。</li>
+        <li><code>init()</code> 是 <code>package</code>，库外只能继承平台模块里的协调器。</li>
+        <li><code>Coordinating</code> 留在两个平台模块里各一份：它的关联类型 <code>Transition</code> 在两端要求不同。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>UIKitCoordinator 的转场</summary>
+    <div class="details-body">
+<pre><code>@MainActor
+public protocol TransitionProtocol&lt;ViewController&gt; {
+    associatedtype ViewController: UIViewController
+
+    var presentables: [any Presentable] { get }
+    var animation: (any TransitionAnimation)? { get }
+
+    func perform(on viewController: ViewController, with options: TransitionOptions, completion: PresentationHandler?)
+    static func multiple(_ transitions: [Self]) -&gt; Self
+}
+
+@MainActor
+public struct Transition&lt;ViewController: UIViewController&gt;: TransitionProtocol {
+    public struct Context {
+        public let viewController: ViewController
+        public let options: TransitionOptions
+    }
+
+    public init(
+        presentables: [any Presentable] = [],
+        animation: (any TransitionAnimation)? = nil,
+        perform: @escaping @MainActor (_ context: Context, _ completion: @escaping PresentationHandler) -&gt; Void
+    )
+}
+
+public typealias BasicViewTransition = Transition&lt;UIViewController&gt;
+public typealias NavigationTransition = Transition&lt;UINavigationController&gt;
+public typealias SplitTransition = Transition&lt;UISplitViewController&gt;
+public typealias TabBarTransition = Transition&lt;UITabBarController&gt;
+public typealias PageTransition = Transition&lt;UIPageViewController&gt;
+
+extension Transition {
+    public static func present(_ presentable: any ViewPresentable, animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func presentOnRoot(_ presentable: any ViewPresentable, animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func dismiss(animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func dismissToRoot(animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func show(_ presentable: any ViewPresentable) -&gt; Self
+    public static func showDetail(_ presentable: any ViewPresentable) -&gt; Self
+    public static func embed(_ presentable: any ViewPresentable, in containerView: UIView, replacing: Bool = true) -&gt; Self
+    public static func embed(_ presentable: any ViewPresentable, in containerViewController: UIViewController, replacing: Bool = true) -&gt; Self
+    public static func none() -&gt; Self
+    public static func multiple(_ transitions: some Collection&lt;Transition&gt;) -&gt; Self
+    public static func route&lt;RoutedCoordinator: Coordinating&gt;(_ route: RoutedCoordinator.Route, on coordinator: RoutedCoordinator) -&gt; Self
+    public static func trigger&lt;Route: Routable&gt;(_ route: Route, on router: any Router&lt;Route&gt;) -&gt; Self
+    public static func perform(_ action: @escaping @MainActor () -&gt; Void) -&gt; Self
+}
+
+extension Transition where ViewController: UINavigationController {
+    public static func push(_ presentable: any ViewPresentable, animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func pop(animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func pop(to presentable: any ViewPresentable, animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func popToRoot(animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func set(_ presentables: [any ViewPresentable], animation: ViewControllerAnimation? = nil) -&gt; Self
+}
+
+extension Transition where ViewController: UISplitViewController {
+    public static func set(_ presentables: [any ViewPresentable]) -&gt; Self
+    public static func set(_ presentable: (any ViewPresentable)?, for column: UISplitViewController.Column) -&gt; Self
+    public static func show(_ column: UISplitViewController.Column) -&gt; Self
+    public static func hide(_ column: UISplitViewController.Column) -&gt; Self
+}
+
+extension Transition where ViewController: UITabBarController {
+    public static func set(_ presentables: [any ViewPresentable], animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func select(_ presentable: any ViewPresentable, animation: ViewControllerAnimation? = nil) -&gt; Self
+    public static func selectItem(at index: Int, animation: ViewControllerAnimation? = nil) -&gt; Self
+}
+
+extension Transition where ViewController: UIPageViewController {
+    public static func set(_ firstPage: any ViewPresentable, _ secondPage: (any ViewPresentable)? = nil, direction: UIPageViewController.NavigationDirection) -&gt; Self
+}</code></pre>
+      <p><code>present</code> 调用后立即检查被呈现者的 <code>presentingViewController</code>：为 <code>nil</code> 就是被拒绝了，由库收尾；否则等 UIKit 的 completion。</p>
+      <p>导航栈的四种操作共用一个内部方法：执行改动，若 <code>transitionCoordinator</code> 存在且这次带动画，就在它的 completion 里收尾（交互取消也算结束），否则立即收尾。分栏的转场没有系统回调，改完即收尾。</p>
+    </div>
+  </details>
+  <details>
+    <summary>UIKitCoordinator 的协调器</summary>
+    <div class="details-body">
+<pre><code>@MainActor
+public protocol Coordinating&lt;Route, Transition&gt;: CoordinatorNode, Router {
+    associatedtype Transition: TransitionProtocol
+
+    func prepareTransition(for route: Route) -&gt; Transition
+    func performTransition(_ transition: Transition, with options: TransitionOptions, completion: PresentationHandler?)
+    func completeTransition(for route: Route)
+}
+
+open class ViewCoordinator&lt;Route: Routable, Transition: TransitionProtocol&gt;: CoordinatorNode, Coordinating, ViewPresentable, PresentationObserving {
+    public let rootViewController: Transition.ViewController
+
+    public init(rootViewController: Transition.ViewController, initialRoute: Route?)
+    public init(rootViewController: Transition.ViewController, initialTransition: Transition?)
+
+    open func trigger(_ route: Route, with options: TransitionOptions, completion: PresentationHandler?)
+    open func prepareTransition(for route: Route) -&gt; Transition
+    open func performTransition(_ transition: Transition, with options: TransitionOptions = .default, completion: PresentationHandler? = nil)
+    open func completeTransition(for route: Route)
+    open func presented(from presentable: (any Presentable)?)
+    public func completedRoutes() -&gt; AsyncStream&lt;Route&gt;
+
+    public func registerInteractiveTransition&lt;GestureRecognizer: UIGestureRecognizer&gt;(
+        for route: Route,
+        triggeredBy recognizer: GestureRecognizer,
+        handler: @escaping @MainActor (_ recognizer: GestureRecognizer, _ startTransition: () -&gt; (any TransitionAnimation)?) -&gt; Void,
+        completion: PresentationHandler? = nil
+    )
+    public func registerInteractiveTransition&lt;GestureRecognizer: UIGestureRecognizer&gt;(
+        for route: Route,
+        triggeredBy recognizer: GestureRecognizer,
+        progress: @escaping @MainActor (GestureRecognizer) -&gt; CGFloat,
+        shouldFinish: @escaping @MainActor (GestureRecognizer) -&gt; Bool,
+        completion: PresentationHandler? = nil
+    )
+    public func unregisterInteractiveTransitions(triggeredBy recognizer: UIGestureRecognizer)
+}
+
+open class NavigationCoordinator&lt;Route: Routable&gt;: ViewCoordinator&lt;Route, NavigationTransition&gt;
+open class SplitCoordinator&lt;Route: Routable&gt;: ViewCoordinator&lt;Route, SplitTransition&gt;
+open class TabBarCoordinator&lt;Route: Routable&gt;: ViewCoordinator&lt;Route, TabBarTransition&gt;
+open class PageCoordinator&lt;Route: Routable&gt;: ViewCoordinator&lt;Route, PageTransition&gt;</code></pre>
+      <ul>
+        <li>UIKit 端的基类就是 <code>ViewCoordinator</code>，没有不带视图控制器的 <code>Coordinator</code>。</li>
+        <li><code>isRemovableFromParent</code> 为真的条件：根控制器没有正在呈现或被呈现、没有 <code>parent</code>、<code>viewIfLoaded</code> 不在窗口里。不会加载视图。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>RxCoordinator</summary>
+    <div class="details-body">
+      <p><code>Router.rx.trigger()</code> 与 <code>rx.trigger(_:)</code> 只用到 <code>SwiftCoordinator</code>。具体协调器的 <code>rx</code> 在两个平台各有一个入口，因此这个模块还依赖两个平台模块；返回同一个只带 <code>Route</code> 泛型参数的 <code>ReactiveCoordinator&lt;Route&gt;</code>。入口必须写在类的扩展里：两端的协调器都是 <code>NSObject</code>，写在协议扩展里会与 RxCocoa 给 <code>NSObject</code> 加的 <code>rx</code> 冲突。</p>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>其余下游的迁移</strong>：CodeOrganizer 用量最大（45 个文件），其次 StarLight、NeteaseCloudMusicUploader；FormMaster 要先提到 iOS 15。各自另开提案。</li>
+    <li><strong>AppKitPlus 导航控制器的转场</strong>：RV 的 <code>Transition+Navigation.swift</code> 以后可以用一个 trait 收进 <code>AppKitCoordinator</code>；先在 RV 里稳定。</li>
+    <li><strong>随库提供测试替身</strong>：RV 自己写了两个 <code>MockRouter</code> 和一个「未实现」路由器，以后可以做成一个测试支持产品。</li>
+    <li><strong>用户下滑关闭 sheet 后的剪枝</strong>：与 XCoordinator 现状相同，要等下一次转场才剪；另行评估。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>12 条，最近一条：Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>用一个同时支持 AppKit 与 UIKit 的新库取代两个旧库，首要目标是让 RV 两端用同一套路由写法</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>可选工序</td><td>用了带验收、独立方案对比、做小实验</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>独立方案对比</td><td>差异 6 处：问用户 1 处，查证吸收 5 处（先 Swift 5 后 Swift 6、转场中的子节点会被提前剪掉、状态恢复的归档名、RV 里第二个 <code>MockRouter</code> 与写死库名的测试、两份版权声明）</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>模块划分</td><td>用户选核心加平台模块；否了单模块加条件编译</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>UIKit 端接口</td><td>用户选与 AppKit 端统一；否了保留 XCoordinator 的名字</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>搬运范围</td><td>用户选四种容器加自定义动画；深链接、Peek、Combine、组件写法不搬</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>弃用 API</td><td>用户选不带进新库，RV 迁移时一次改完</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>协调器树的位置</td><td>放进不发布的 <code>CoordinatorSupport</code>。否了「两端各写一份」（同一套规则维护两遍），也否了「放进核心模块」（核心会因此 import AppKit）</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>归档与历史</td><td>用户定：RV 验收后归档两个旧仓库；新仓库延续 CocoaCoordinator 的提交历史</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>UIKit 测试分两层</td><td>无宿主时不能创建窗口：不需要窗口的跑包测试，需要窗口的放进最小宿主 App</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td><code>present</code> 被拒绝时由库收尾</td><td>UIKit 此时不调用 completion，会让整串转场停住</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，开始实现；再加两道工序：每步交给 subagent、几步同时做（步骤 6、7、9）</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

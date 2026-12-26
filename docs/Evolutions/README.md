@@ -9,3 +9,4 @@
 | 0001 | [窗口状态恢复](0001-scene-state-restoration.md) | Implemented |
 | 0002 | [协调器核心抽象收敛](0002-core-abstraction-consolidation.md) | Implemented |
 | 0003 | [公开 API 细节清理与 Rx 扩展对齐](0003-public-api-surface-cleanup.md) | Implemented |
+| draft | [swift-coordinator：AppKit 与 UIKit 共用的协调器库](draft-swift-coordinator.md) | Accepted |
