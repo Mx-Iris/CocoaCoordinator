@@ -1,5 +1,8 @@
 # CocoaCoordinator
 
+> [!IMPORTANT]
+> This library is archived. Use [swift-coordinator](https://github.com/Mx-Iris/swift-coordinator) instead, which covers AppKit and UIKit; see [how to migrate](https://github.com/Mx-Iris/swift-coordinator/blob/main/docs/MigratingToSwiftCoordinator.md#from-cocoacoordinator). The released versions remain available.
+
 A lightweight Coordinator-pattern library for macOS (AppKit), originally derived from [XCoordinator](https://github.com/quickbirdstudios/XCoordinator) and redesigned around AppKit idioms: windows as first-class citizens, responder-chain integration, and native menu validation.
 
 ![alt text](Images/MVVM-C.png?raw=true)
